@@ -299,7 +299,7 @@ class CredencialTest(BaseGymTest):
 
         self.assertEqual(
             credencial.pie(cliente),
-            [f'Vigente hasta {venta.fin.strftime("%d/%m/%Y")}', self.sucursal.nombre],
+            [f'Vigente hasta {credencial.fecha_larga(venta.fin)}', self.sucursal.nombre],
         )
 
     def test_el_pie_avisa_cuando_no_hay_membresia_vigente(self):

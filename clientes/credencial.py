@@ -176,6 +176,21 @@ def _mascara(ancho, alto, radio):
     return mascara
 
 
+MESES = (
+    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+    'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+)
+
+
+def fecha_larga(dia):
+    """
+    "19 de enero de 2027". Con el mes en letra no hay forma de leer 01/02 como
+    1 de febrero o 2 de enero. Va a mano y no con el locale del servidor, que
+    en el contenedor no trae espanol.
+    """
+    return f'{dia.day} de {MESES[dia.month - 1]} de {dia.year}'
+
+
 def pie(cliente):
     """
     Los renglones de abajo de la tarjeta: hasta cuando le vale y en que sede.
@@ -185,7 +200,7 @@ def pie(cliente):
     """
     vigente = cliente.membresia_vigente
     lineas = [
-        f'Vigente hasta {vigente.fin.strftime("%d/%m/%Y")}' if vigente
+        f'Vigente hasta {fecha_larga(vigente.fin)}' if vigente
         else 'Sin membresia vigente'
     ]
     if cliente.sucursal:
