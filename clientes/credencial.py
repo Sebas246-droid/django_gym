@@ -184,12 +184,11 @@ MESES = (
 
 def fecha_larga(dia):
     """
-    "19 de ENERO de 2027". El mes en mayusculas, que es lo que salta a la
-    vista al revisar la credencial en la puerta. Con el mes en letra no hay forma de leer 01/02 como
-    1 de febrero o 2 de enero. Va a mano y no con el locale del servidor, que
-    en el contenedor no trae espanol.
+    Solo el mes, en mayusculas: "ENERO". Asi lo pidio el gimnasio, que cobra
+    por mes y en la puerta solo revisa de que mes es la credencial. Va a mano y
+    no con el locale del servidor, que en el contenedor no trae espanol.
     """
-    return f'{dia.day} de {MESES[dia.month - 1].upper()} de {dia.year}'
+    return MESES[dia.month - 1].upper()
 
 
 def pie(cliente):
