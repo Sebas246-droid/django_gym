@@ -29,8 +29,10 @@
         }
         if (caja) { caja.textContent = lineas.join('\n'); }
       }
-      window.onerror = function (msg, src, linea, col) {
-        anota('ERROR: ' + msg + ' (linea ' + linea + ':' + col + ')');
+      window.onerror = function (msg, src, linea, col, error) {
+        var archivo = (src || '').split('/').pop() || 'pagina';
+        anota('ERROR: ' + msg + ' (' + archivo + ' ' + linea + ':' + col + ')');
+        if (error && error.stack) { anota(String(error.stack).slice(0, 300)); }
       };
       window.addEventListener('unhandledrejection', function (e) {
         anota('PROMESA: ' + (e.reason && e.reason.message || e.reason));
@@ -38,7 +40,9 @@
       document.addEventListener('DOMContentLoaded', function () {
         anota(navigator.userAgent);
         anota('pantalla ' + innerWidth + 'x' + innerHeight +
-              ' standalone=' + (navigator.standalone ? 'si' : 'no'));
+              ' standalone=' + (navigator.standalone ? 'si' : 'no') +
+              ' modo=' + (document.querySelector('#pantalla-rostro') ? 'rostro' : 'teclado') +
+              ' version=2');
       });
       ['touchstart', 'click'].forEach(function (tipo) {
         document.addEventListener(tipo, function (e) {
