@@ -42,7 +42,7 @@
         anota('pantalla ' + innerWidth + 'x' + innerHeight +
               ' standalone=' + (navigator.standalone ? 'si' : 'no') +
               ' modo=' + (document.querySelector('#pantalla-rostro') ? 'rostro' : 'teclado') +
-              ' version=2');
+              ' version=3');
       });
       ['touchstart', 'click'].forEach(function (tipo) {
         document.addEventListener(tipo, function (e) {
@@ -295,6 +295,101 @@ buscador de "no recuerdo mi numero" si hace falta.
 
 <a href="{% url 'core:dashboard' %}" class="salida">Salir del modo kiosco</a>
 
+{% comment %}
+El teclado va en su propio <script>, antes que todo lo demas y en ES5: sin
+const, sin [...] ni forEach. Una tablet en concreto (iPad con Chrome) no
+escribia ni un numero porque algo de lo moderno le fallaba al cargar, y un
+error en un script tira todo lo que viene detras en ese mismo script. Asi, pase
+lo que pase con la camara o el reloj, el teclado sigue vivo.
+{% endcomment %}
+<script>
+(function () {
+  var campo = document.getElementById('numero');
+  if (!campo) { return; }
+  var casillas = document.getElementsByClassName('casilla');
+  var enviar = document.getElementById('enviar');
+  var largo = casillas.length;
+
+  function clase(el, nombre, poner) {
+    var lista = (' ' + el.className + ' ').replace(' ' + nombre + ' ', ' ');
+    el.className = (poner ? lista + nombre : lista).replace(/^\s+|\s+$/g, '');
+  }
+
+  function pintar() {
+    var valor = campo.value;
+    try {
+      for (var i = 0; i < largo; i++) {
+        var digito = valor.charAt(i);
+        casillas[i].innerHTML = '';
+        if (digito) { casillas[i].appendChild(document.createTextNode(digito)); }
+        clase(casillas[i], 'llena', !!digito);
+        clase(casillas[i], 'activa', i === valor.length);
+      }
+      if (valor.length < largo) {
+        var cursor = document.createElement('i');
+        cursor.className = 'cursor';
+        casillas[valor.length].appendChild(cursor);
+      }
+    } catch (e) {
+      // Si el dibujo falla, el numero igual queda escrito y se puede mandar.
+    }
+    if (enviar) { enviar.disabled = valor.length === 0; }
+  }
+
+  function enviarFormulario() {
+    if (campo.value.length) { document.getElementById('form-acceso').submit(); }
+  }
+
+  function escribir(digito) {
+    if (campo.value.length < largo) { campo.value += digito; pintar(); }
+    if (campo.value.length === largo) { setTimeout(enviarFormulario, 220); }
+  }
+
+  function borrar() { campo.value = campo.value.slice(0, -1); pintar(); }
+  function limpiar() { campo.value = ''; pintar(); }
+
+  // Un solo manejador para todo el teclado, en el toque y en el clic. El
+  // toque responde al instante; el clic que el navegador manda despues del
+  // mismo toque se ignora para no escribir dos veces.
+  var ultimoToque = 0;
+  function alPulsar(evento) {
+    var el = evento.target;
+    while (el && el.tagName !== 'BUTTON') { el = el.parentNode; }
+    if (!el) { return; }
+    var ahora = new Date().getTime();
+    if (evento.type === 'touchend') {
+      ultimoToque = ahora;
+      evento.preventDefault();
+    } else if (ahora - ultimoToque < 700) {
+      return;
+    }
+    var valor = el.getAttribute('data-valor');
+    if (valor !== null) { escribir(valor); }
+    else if (el.id === 'borrar') { borrar(); }
+    else if (el.id === 'limpiar') { limpiar(); }
+  }
+  var teclado = document.querySelector('.teclado');
+  if (teclado) {
+    teclado.addEventListener('touchend', alPulsar, false);
+    teclado.addEventListener('click', alPulsar, false);
+  }
+
+  document.getElementById('casillas').addEventListener('click', function () {
+    campo.focus();
+  }, false);
+
+  // Teclado fisico y lectores de codigo
+  document.addEventListener('keydown', function (evento) {
+    var tecla = evento.key;
+    if (tecla >= '0' && tecla <= '9' && tecla.length === 1) { escribir(tecla); }
+    else if (tecla === 'Backspace') { borrar(); }
+    else if (tecla === 'Enter') { enviarFormulario(); }
+  }, false);
+
+  pintar();
+})();
+</script>
+
 {% if hay_rostros %}
 <script src="{% static 'vendor/face-api/face-api.min.js' %}"></script>
 <script src="{% static 'js/rostro.js' %}"></script>
@@ -309,77 +404,6 @@ buscador de "no recuerdo mi numero" si hace falta.
   }
   pintarReloj();
   setInterval(pintarReloj, 10000);
-
-  // Teclado numerico
-  const campo = document.querySelector('#numero');
-  if (campo) {
-    /*
-      Arreglo de a de veras y bucles for de toda la vida, sin [...] ni forEach
-      sobre la lista: Chrome en un iPad con iOS 15 dejaba `casillas` sin
-      forEach, el teclado tronaba al cargar y ningun numero se escribia.
-    */
-    const casillas = Array.prototype.slice.call(document.querySelectorAll('.casilla'));
-    const enviar = document.querySelector('#enviar');
-    const largo = casillas.length;
-
-    function pintar() {
-      const valor = campo.value;
-      for (let i = 0; i < casillas.length; i++) {
-        const casilla = casillas[i];
-        const digito = valor.charAt(i);
-        casilla.textContent = digito;
-        if (digito) { casilla.classList.add('llena'); } else { casilla.classList.remove('llena'); }
-        if (i === valor.length) { casilla.classList.add('activa'); } else { casilla.classList.remove('activa'); }
-      }
-      // Sin ?. ni replaceChildren: un iPad con iOS viejo no los conoce, y un
-      // error aqui deja el teclado sin escribir.
-      if (valor.length < largo && casillas[valor.length]) {
-        const cursor = document.createElement('i');
-        cursor.className = 'cursor';
-        casillas[valor.length].textContent = '';
-        casillas[valor.length].appendChild(cursor);
-      }
-      enviar.disabled = valor.length === 0;
-    }
-
-    function escribir(digito) {
-      if (campo.value.length < largo) { campo.value += digito; pintar(); }
-      if (campo.value.length === largo) { setTimeout(enviarFormulario, 220); }
-    }
-
-    function enviarFormulario() {
-      if (campo.value.length) { document.querySelector('#form-acceso').submit(); }
-    }
-
-    const teclas = document.querySelectorAll('.tecla');
-    for (let i = 0; i < teclas.length; i++) {
-      teclas[i].addEventListener('click', function () {
-        escribir(this.getAttribute('data-valor'));
-      });
-    }
-    document.querySelector('#borrar').addEventListener('click', function () {
-      campo.value = campo.value.slice(0, -1);
-      pintar();
-    });
-    document.querySelector('#limpiar').addEventListener('click', function () {
-      campo.value = '';
-      pintar();
-    });
-    document.querySelector('#casillas').addEventListener('click', function () {
-      campo.focus();
-    });
-
-    // Teclado fisico y lectores de codigo
-    document.addEventListener('keydown', function (evento) {
-      if (evento.key >= '0' && evento.key <= '9') { escribir(evento.key); }
-      else if (evento.key === 'Backspace') {
-        campo.value = campo.value.slice(0, -1);
-        pintar();
-      } else if (evento.key === 'Enter') { enviarFormulario(); }
-    });
-
-    pintar();
-  }
 
   // Entrada por rostro: la pantalla de inicio. Busca sola, y si no reconoce a
   // nadie manda al teclado, que es lo que siempre funciona.
