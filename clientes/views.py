@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import (
@@ -20,13 +20,14 @@ from django.views.generic import (
     View,
 )
 
-from clientes import credencial, lectores, rostros
+from clientes import credencial, lectores, reglamento, rostros
 from clientes.forms import ClienteForm, ClienteMembresiaForm, MembresiaForm
 from clientes.models import (
     Asistencia,
     Cliente,
     ClienteMembresia,
     ConsentimientoRostro,
+    FirmaReglamento,
     Huella,
     Membresia,
     Rostro,
@@ -131,6 +132,11 @@ class ClienteCreateView(GymFormMixin, CreateView):
     template_name = 'core/form.html'
     success_url = reverse_lazy('clientes:cliente_list')
     extra_context = {'titulo': 'Nuevo cliente'}
+
+    def get_success_url(self):
+        # Recien inscrito, lo que sigue es que firme el reglamento: se hace
+        # ahi mismo, con el socio todavia en el mostrador.
+        return reverse('clientes:reglamento_firmar', args=[self.object.pk])
 
     def form_valid(self, form):
         if not self.gym.puede_crear_cliente():
@@ -568,6 +574,52 @@ class AsistenciaRegistrarView(GymRequiredMixin, View):
 
 
 # --- Acceso por rostro ----------------------------------------------------
+
+
+class ReglamentoFirmarView(GymRequiredMixin, DetailView):
+    """
+    El socio lee el reglamento y carta responsiva y firma con el dedo.
+
+    Se puede volver a firmar: la nueva firma reemplaza a la anterior, con el
+    texto de ese momento.
+    """
+
+    model = Cliente
+    template_name = 'clientes/reglamento_firmar.html'
+    context_object_name = 'cliente'
+
+    def get_queryset(self):
+        return Cliente.objects.filter(gym=self.gym, activo=True)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['texto'] = reglamento.texto(self.object)
+        ctx['firmado'] = FirmaReglamento.objects.filter(cliente=self.object).first()
+        return ctx
+
+    def post(self, request, pk):
+        cliente = self.get_object()
+        firma = request.POST.get('firma', '')
+        try:
+            if not firma.startswith('data:image/png;base64,'):
+                raise ValueError
+            archivo = RostroEnrolarView._firma_a_archivo(firma, cliente)
+        except (ValueError, TypeError):
+            messages.error(request, 'Falta la firma del socio.')
+            return redirect('clientes:reglamento_firmar', pk=pk)
+
+        FirmaReglamento.objects.update_or_create(
+            cliente=cliente,
+            defaults={
+                'gym': self.gym,
+                'firma': archivo,
+                'texto': reglamento.texto(cliente),
+                'aceptado_en': timezone.now(),
+                'usuario': request.user,
+            },
+        )
+        messages.success(request, f'{cliente.nombre} firmo el reglamento.')
+        return redirect('clientes:cliente_detail', pk=pk)
 
 
 class RostroEnrolarView(GymRequiredMixin, DetailView):

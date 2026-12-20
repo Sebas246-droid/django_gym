@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, models, transaction
 from django.db.models.functions import Cast
 from django.utils import timezone
@@ -138,6 +139,18 @@ class Cliente(GymModel):
             .aggregate(mayor=models.Max('valor'))['mayor']
         )
         return str(1000 if mayor is None else mayor + 1)
+
+    @property
+    def firma_reglamento_o_nada(self):
+        """
+        Su firma del reglamento, o None. El acceso inverso de un OneToOne
+        revienta cuando no hay fila, y en una plantilla eso se ve como si no
+        hubiera firmado aunque el error fuera otro.
+        """
+        try:
+            return self.firma_reglamento
+        except ObjectDoesNotExist:
+            return None
 
     @property
     def nombre_de_archivo(self):
@@ -279,6 +292,40 @@ class ConsentimientoRostro(GymModel):
 
     def __str__(self):
         return f'Consentimiento de {self.cliente}'
+
+
+class FirmaReglamento(GymModel):
+    """
+    El reglamento y carta responsiva que el socio firmo al inscribirse.
+
+    Igual que el consentimiento del rostro, se guarda el texto exacto que leyo
+    y no una referencia: si el reglamento cambia, esta firma sigue diciendo lo
+    que acepto ese dia.
+    """
+
+    cliente = models.OneToOneField(
+        Cliente, on_delete=models.CASCADE, related_name='firma_reglamento'
+    )
+    firma = models.ImageField(
+        upload_to=RutaPorGym('reglamentos'),
+        help_text='El trazo que el socio hizo en la pantalla.',
+    )
+    texto = models.TextField(help_text='El reglamento tal como se le enseno.')
+    aceptado_en = models.DateTimeField(default=timezone.now)
+    usuario = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='reglamentos_tomados',
+        null=True,
+        help_text='Quien lo capturo.',
+    )
+
+    class Meta:
+        verbose_name = 'Firma de reglamento'
+        verbose_name_plural = 'Firmas de reglamento'
+
+    def __str__(self):
+        return f'Reglamento de {self.cliente}'
 
 
 class Rostro(GymModel):

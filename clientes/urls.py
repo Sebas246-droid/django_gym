@@ -58,6 +58,11 @@ urlpatterns = [
     ),
 
     path(
+        '<int:pk>/reglamento/',
+        views.ReglamentoFirmarView.as_view(),
+        name='reglamento_firmar',
+    ),
+    path(
         '<int:pk>/rostro/', views.RostroEnrolarView.as_view(), name='rostro_enrolar'
     ),
     path(

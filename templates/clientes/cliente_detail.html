@@ -100,6 +100,27 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
     El codigo y lo ya enrolado siguen en su sitio.
     {% endcomment %}
 
+    <h3>Reglamento y carta responsiva</h3>
+    {% with firma=cliente.firma_reglamento_o_nada %}
+    {% if firma %}
+      <p class="texto-tenue mt0" style="font-size:12px">
+        Firmado el {{ firma.aceptado_en|date:"d/m/Y H:i" }}.
+      </p>
+      <img src="{{ firma.firma.url }}" alt="Firma de {{ cliente.nombre }}"
+           style="display:block;max-width:280px;width:100%;border:1px solid var(--borde);border-radius:var(--r);background:#fff">
+      <details style="margin:8px 0">
+        <summary class="texto-tenue" style="font-size:12px;cursor:pointer">Ver lo que firmo</summary>
+        <pre class="aviso-legal">{{ firma.texto }}</pre>
+      </details>
+      <a href="{% url 'clientes:reglamento_firmar' cliente.pk %}" class="btn">Firmar de nuevo</a>
+    {% else %}
+      <p class="pill pill-aviso">Falta que firme el reglamento</p>
+      <a href="{% url 'clientes:reglamento_firmar' cliente.pk %}" class="btn">
+        Firmar reglamento
+      </a>
+    {% endif %}
+    {% endwith %}
+
     <h3>Entrar con el rostro</h3>
     {% if cliente.rostros.exists %}
       <p class="texto-tenue mt0" style="font-size:12px">

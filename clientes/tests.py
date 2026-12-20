@@ -18,8 +18,15 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from clientes import credencial, lectores
-from clientes.models import Asistencia, Cliente, ClienteMembresia, Huella, Membresia
+from clientes import credencial, lectores, reglamento
+from clientes.models import (
+    Asistencia,
+    Cliente,
+    ClienteMembresia,
+    FirmaReglamento,
+    Huella,
+    Membresia,
+)
 from core.models import Gym, GymImagen, Plan, Sucursal
 from core.roles import ADMINISTRADOR
 from entrenamiento.models import Entrenamiento
@@ -123,12 +130,10 @@ class NumeroUsuarioTest(BaseGymTest):
             Cliente.objects.create(gym=self.gym, sucursal=None, nombre='Sin sucursal')
 
 
-class EditarNumeroDeSocioTest(BaseGymTest):
+class NumeroDeSocioBloqueadoTest(BaseGymTest):
     """
-    El numero se puede corregir a mano (el gimnasio llega con su propia
-    numeracion, o alguien quiere el numero de su casillero), pero no deja de
-    ser el identificador: dos socios con el mismo numero rompen el kiosco, que
-    solo sabe de numeros.
+    El numero lo pone el sistema y ya no se toca: es el que trae la credencial
+    y el que se teclea en el acceso. Cambiarlo deja inservible lo ya entregado.
     """
 
     def editar(self, cliente, numero):
@@ -141,109 +146,126 @@ class EditarNumeroDeSocioTest(BaseGymTest):
             },
         )
 
-    def test_se_puede_cambiar_por_uno_libre(self):
+    def test_el_campo_se_ve_pero_esta_deshabilitado(self):
         cliente = self.crear_cliente('Ana')
 
-        self.assertEqual(self.editar(cliente, '2500').status_code, 302)
+        respuesta = self.client.get(
+            reverse('clientes:cliente_update', args=[cliente.pk])
+        )
 
-        cliente.refresh_from_db()
-        self.assertEqual(cliente.numero_usuario, '2500')
+        campo = respuesta.context['form'].fields['numero_usuario']
+        self.assertTrue(campo.disabled)
+        self.assertContains(respuesta, cliente.numero_usuario)
 
-    def test_uno_ocupado_se_bloquea_y_dice_de_quien_es(self):
-        otro = self.crear_cliente('Ocupa')
+    def test_mandarlo_cambiado_en_la_peticion_no_lo_cambia(self):
         cliente = self.crear_cliente('Ana')
         suyo = cliente.numero_usuario
 
-        respuesta = self.editar(cliente, otro.numero_usuario)
+        respuesta = self.editar(cliente, '2500')
 
-        # Sin redireccion: se queda en el formulario porque no guardo.
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, 'ya es de Ocupa')
+        self.assertEqual(respuesta.status_code, 302)
         cliente.refresh_from_db()
         self.assertEqual(cliente.numero_usuario, suyo)
 
-    def test_el_de_una_ficha_dada_de_baja_tampoco_se_puede_tomar(self):
-        """Sus accesos y sus cobros siguen colgados de ese numero."""
-        baja = self.crear_cliente('Se fue')
-        baja.soft_delete()
+    def test_en_el_alta_se_asigna_solo_aunque_manden_otro(self):
+        self.client.post(
+            reverse('clientes:cliente_create'),
+            {'nombre': 'Nuevo', 'sucursal': self.sucursal.pk, 'numero_usuario': '77'},
+        )
+
+        self.assertEqual(Cliente.objects.get(nombre='Nuevo').numero_usuario, '1000')
+
+
+class ReglamentoTest(BaseGymTest):
+    """Cada socio firma el reglamento y carta responsiva al inscribirse."""
+
+    #: Un PNG de 1x1, que es todo lo que hace falta para pasar por firma.
+    FIRMA = (
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlE'
+        'QVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    )
+
+    def setUp(self):
+        super().setUp()
+        self._media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self._media, ignore_errors=True)
+        ajuste = override_settings(MEDIA_ROOT=self._media)
+        ajuste.enable()
+        self.addCleanup(ajuste.disable)
+
+    def test_al_dar_de_alta_pasa_directo_a_firmar(self):
+        respuesta = self.client.post(
+            reverse('clientes:cliente_create'),
+            {'nombre': 'Nuevo', 'sucursal': self.sucursal.pk},
+        )
+
+        nuevo = Cliente.objects.get(nombre='Nuevo')
+        self.assertRedirects(
+            respuesta, reverse('clientes:reglamento_firmar', args=[nuevo.pk])
+        )
+
+    def test_la_pantalla_trae_el_reglamento_con_su_nombre_y_el_del_gym(self):
+        cliente = self.crear_cliente('Ana Torres')
+
+        respuesta = self.client.get(
+            reverse('clientes:reglamento_firmar', args=[cliente.pk])
+        )
+
+        self.assertContains(respuesta, 'Yo, Ana Torres')
+        self.assertContains(respuesta, self.gym.nombre)
+
+    def test_firmar_guarda_la_firma_y_una_copia_del_texto(self):
         cliente = self.crear_cliente('Ana')
 
-        respuesta = self.editar(cliente, baja.numero_usuario)
+        respuesta = self.client.post(
+            reverse('clientes:reglamento_firmar', args=[cliente.pk]),
+            {'firma': self.FIRMA},
+        )
 
-        self.assertContains(respuesta, 'dada de baja')
-        cliente.refresh_from_db()
-        self.assertNotEqual(cliente.numero_usuario, baja.numero_usuario)
+        self.assertRedirects(
+            respuesta, reverse('clientes:cliente_detail', args=[cliente.pk])
+        )
+        firma = FirmaReglamento.objects.get(cliente=cliente)
+        self.assertEqual(firma.texto, reglamento.texto(cliente))
+        self.assertTrue(firma.firma.name.endswith('.png'))
 
-    def test_el_numero_de_otro_gimnasio_no_estorba(self):
+    def test_sin_firma_no_se_guarda_nada(self):
+        cliente = self.crear_cliente('Ana')
+
+        self.client.post(
+            reverse('clientes:reglamento_firmar', args=[cliente.pk]),
+            {'firma': ''},
+        )
+
+        self.assertFalse(FirmaReglamento.objects.filter(cliente=cliente).exists())
+
+    def test_la_ficha_avisa_si_falta_y_ensena_si_ya_firmo(self):
+        cliente = self.crear_cliente('Ana')
+        ficha = reverse('clientes:cliente_detail', args=[cliente.pk])
+
+        self.assertContains(self.client.get(ficha), 'Falta que firme el reglamento')
+
+        self.client.post(
+            reverse('clientes:reglamento_firmar', args=[cliente.pk]),
+            {'firma': self.FIRMA},
+        )
+        self.assertContains(self.client.get(ficha), 'Firmado el')
+
+    def test_no_se_firma_por_un_socio_de_otro_gimnasio(self):
         otro_gym = Gym.objects.create(
             nombre='Otro', plan=Plan.objects.get(nombre='Basico')
         )
         ajeno = Cliente.objects.create(
             gym=otro_gym, sucursal=Sucursal.objects.get(gym=otro_gym), nombre='Ajeno'
         )
-        cliente = self.crear_cliente('Ana')
-
-        self.editar(cliente, ajeno.numero_usuario)
-
-        cliente.refresh_from_db()
-        self.assertEqual(cliente.numero_usuario, ajeno.numero_usuario)
-
-    def test_guardar_la_ficha_sin_tocar_el_numero_no_choca_consigo_misma(self):
-        cliente = self.crear_cliente('Ana')
-
-        respuesta = self.editar(cliente, cliente.numero_usuario)
-
-        self.assertEqual(respuesta.status_code, 302)
-
-    def test_vaciarlo_conserva_el_que_ya_tenia(self):
-        """Vaciar es 'no lo toques', no 'dame otro'."""
-        cliente = self.crear_cliente('Ana')
-        suyo = cliente.numero_usuario
-
-        self.editar(cliente, '')
-
-        cliente.refresh_from_db()
-        self.assertEqual(cliente.numero_usuario, suyo)
-
-    def test_con_letras_no_se_podria_teclear_en_el_kiosco(self):
-        cliente = self.crear_cliente('Ana')
-
-        respuesta = self.editar(cliente, 'A12')
-
-        self.assertContains(respuesta, 'Solo digitos')
-        cliente.refresh_from_db()
-        self.assertNotEqual(cliente.numero_usuario, 'A12')
-
-    def test_en_el_alta_se_sigue_asignando_solo(self):
-        self.client.post(
-            reverse('clientes:cliente_create'),
-            {'nombre': 'Nuevo', 'sucursal': self.sucursal.pk, 'numero_usuario': ''},
-        )
-
-        self.assertEqual(Cliente.objects.get(nombre='Nuevo').numero_usuario, '1000')
-
-    def test_en_el_alta_tambien_se_puede_elegir(self):
-        self.client.post(
-            reverse('clientes:cliente_create'),
-            {'nombre': 'Nuevo', 'sucursal': self.sucursal.pk, 'numero_usuario': '77'},
-        )
-
-        self.assertEqual(Cliente.objects.get(nombre='Nuevo').numero_usuario, '77')
-
-    def test_en_el_alta_uno_ocupado_tambien_se_bloquea(self):
-        ocupa = self.crear_cliente('Ocupa')
 
         respuesta = self.client.post(
-            reverse('clientes:cliente_create'),
-            {
-                'nombre': 'Nuevo',
-                'sucursal': self.sucursal.pk,
-                'numero_usuario': ocupa.numero_usuario,
-            },
+            reverse('clientes:reglamento_firmar', args=[ajeno.pk]),
+            {'firma': self.FIRMA},
         )
 
-        self.assertContains(respuesta, 'ya es de Ocupa')
-        self.assertFalse(Cliente.objects.filter(nombre='Nuevo').exists())
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertFalse(FirmaReglamento.objects.exists())
 
 
 class CredencialTest(BaseGymTest):

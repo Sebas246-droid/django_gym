@@ -1,6 +1,21 @@
 from django.contrib import admin
 
-from clientes.models import Asistencia, Cliente, ClienteMembresia, Huella, Membresia
+from clientes.models import (
+    Asistencia,
+    Cliente,
+    ClienteMembresia,
+    FirmaReglamento,
+    Huella,
+    Membresia,
+)
+
+
+@admin.register(FirmaReglamento)
+class FirmaReglamentoAdmin(admin.ModelAdmin):
+    list_display = ['cliente', 'gym', 'aceptado_en', 'usuario']
+    list_filter = ['gym']
+    search_fields = ['cliente__nombre']
+    readonly_fields = ['texto', 'aceptado_en']
 
 
 @admin.register(Huella)

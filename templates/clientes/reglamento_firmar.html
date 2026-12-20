@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+
+{% block title %}Reglamento - GymPilot{% endblock %}
+{% block migas %}
+  / <a href="{% url 'clientes:cliente_list' %}">Clientes</a>
+  / <a href="{% url 'clientes:cliente_detail' cliente.pk %}">{{ cliente.nombre }}</a>
+  / <span>Reglamento</span>
+{% endblock %}
+{% block encabezado %}Reglamento y carta responsiva{% endblock %}
+
+{% block content %}
+<form method="post" id="form-reglamento">
+  {% csrf_token %}
+  <input type="hidden" name="firma" id="campo-firma">
+
+  <section class="o-hoja">
+    {% if firmado %}
+      <p class="pill pill-ok">
+        Ya lo firmo el {{ firmado.aceptado_en|date:"d/m/Y" }}. Firmar de nuevo reemplaza esa firma.
+      </p>
+    {% endif %}
+
+    <h2>Lo que acepta {{ cliente.nombre }}</h2>
+    <pre class="aviso-legal">{{ texto }}</pre>
+
+    <h3>Su firma</h3>
+    <p class="texto-tenue mt0">Que firme con el dedo en la pantalla.</p>
+    <canvas id="firma" class="tabla-firma" width="560" height="180"></canvas>
+
+    <div class="o-form-acciones">
+      <button type="submit" class="btn btn-primario" id="guardar" disabled>Guardar firma</button>
+      <button type="button" class="btn" id="limpiar-firma">Borrar y repetir</button>
+      <a href="{% url 'clientes:cliente_detail' cliente.pk %}" class="btn">
+        {% if firmado %}Cancelar{% else %}Firmar despues{% endif %}
+      </a>
+    </div>
+  </section>
+</form>
+
+{% comment %}
+En ES5 y sin nada moderno, igual que el teclado del acceso: esta pantalla se
+usa en la tablet del mostrador, y ya hubo un iPad con Chrome que tropezaba con
+lo nuevo.
+{% endcomment %}
+<script>
+(function () {
+  var lienzo = document.getElementById('firma');
+  var pincel = lienzo.getContext('2d');
+  var guardar = document.getElementById('guardar');
+  var campo = document.getElementById('campo-firma');
+  var trazando = false;
+  var firmado = false;
+
+  pincel.lineWidth = 2.5;
+  pincel.lineCap = 'round';
+  pincel.lineJoin = 'round';
+  pincel.strokeStyle = '#0b0b0f';
+
+  function donde(evento) {
+    var caja = lienzo.getBoundingClientRect();
+    var punto = evento.touches && evento.touches.length ? evento.touches[0] : evento;
+    return {
+      x: (punto.clientX - caja.left) * (lienzo.width / caja.width),
+      y: (punto.clientY - caja.top) * (lienzo.height / caja.height)
+    };
+  }
+
+  function empezar(evento) {
+    evento.preventDefault();
+    trazando = true;
+    var p = donde(evento);
+    pincel.beginPath();
+    pincel.moveTo(p.x, p.y);
+  }
+
+  function seguir(evento) {
+    if (!trazando) { return; }
+    evento.preventDefault();
+    var p = donde(evento);
+    pincel.lineTo(p.x, p.y);
+    pincel.stroke();
+    if (!firmado) { firmado = true; guardar.disabled = false; }
+  }
+
+  function soltar() { trazando = false; }
+
+  var opciones = { passive: false };
+  lienzo.addEventListener('touchstart', empezar, opciones);
+  lienzo.addEventListener('touchmove', seguir, opciones);
+  lienzo.addEventListener('touchend', soltar, false);
+  lienzo.addEventListener('mousedown', empezar, false);
+  lienzo.addEventListener('mousemove', seguir, false);
+  lienzo.addEventListener('mouseup', soltar, false);
+  lienzo.addEventListener('mouseleave', soltar, false);
+
+  document.getElementById('limpiar-firma').addEventListener('click', function () {
+    pincel.clearRect(0, 0, lienzo.width, lienzo.height);
+    firmado = false;
+    guardar.disabled = true;
+  }, false);
+
+  document.getElementById('form-reglamento').addEventListener('submit', function (evento) {
+    if (!firmado) { evento.preventDefault(); return; }
+    campo.value = lienzo.toDataURL('image/png');
+  }, false);
+})();
+</script>
+{% endblock %}
