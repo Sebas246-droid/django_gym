@@ -78,16 +78,16 @@
 <body>
 
 <img class="credencial" alt="Credencial de {{ cliente.nombre }}"
-     src="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}">
+     src="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}?v={{ version }}">
 
 <div class="barra-acciones">
   <button type="button" class="principal" id="compartir"
-          data-imagen="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}"
+          data-imagen="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}?v={{ version }}"
           data-archivo="{{ cliente.nombre_de_archivo }}"
           data-titulo="Credencial de {{ cliente.nombre }}">
     Compartir
   </button>
-  <a href="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}"
+  <a href="{% url 'clientes:cliente_credencial_imagen' cliente.pk %}?v={{ version }}"
      download="{{ cliente.nombre_de_archivo }}">Descargar imagen</a>
   <button type="button" onclick="window.print()">Imprimir</button>
   <a href="{% url 'clientes:cliente_detail' cliente.pk %}">Volver a la ficha</a>

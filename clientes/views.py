@@ -166,6 +166,13 @@ class ClienteCredencialView(GymQuerysetMixin, DetailView):
     template_name = 'clientes/credencial.html'
     context_object_name = 'cliente'
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        # Una URL distinta en cada visita: ni una copia guardada de antes del
+        # cambio de nombre o de foto se puede colar en el <img>.
+        ctx['version'] = int(timezone.now().timestamp())
+        return ctx
+
 
 class ClienteCredencialImagenView(GymQuerysetMixin, DetailView):
     """
@@ -186,6 +193,10 @@ class ClienteCredencialImagenView(GymQuerysetMixin, DetailView):
         respuesta['Content-Disposition'] = (
             f'inline; filename="{cliente.nombre_de_archivo}"'
         )
+        # Se dibuja al momento con el nombre, logo y foto de ahora. Sin esto el
+        # navegador se queda con la tarjeta vieja aunque ya se haya cambiado
+        # el nombre del gimnasio o la foto del socio.
+        respuesta['Cache-Control'] = 'no-store'
         return respuesta
 
 
