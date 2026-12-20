@@ -248,11 +248,6 @@ buscador de "no recuerdo mi numero" si hace falta.
 {% endif %}
 
 <script>
-  // Respaldo del touch-action del CSS: el pellizco en iOS no lo frena el CSS,
-  // y un kiosco fijo no tiene por que acercarse nunca.
-  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
-  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
-
   // Reloj
   const reloj = document.querySelector('#reloj');
   function pintarReloj() {
@@ -276,10 +271,13 @@ buscador de "no recuerdo mi numero" si hace falta.
         casilla.classList.toggle('llena', Boolean(valor[i]));
         casilla.classList.toggle('activa', i === valor.length);
       });
-      if (valor.length < largo) {
-        casillas[valor.length]?.replaceChildren(
-          Object.assign(document.createElement('i'), { className: 'cursor' })
-        );
+      // Sin ?. ni replaceChildren: un iPad con iOS viejo no los conoce, y un
+      // error aqui deja el teclado sin escribir.
+      if (valor.length < largo && casillas[valor.length]) {
+        const cursor = document.createElement('i');
+        cursor.className = 'cursor';
+        casillas[valor.length].textContent = '';
+        casillas[valor.length].appendChild(cursor);
       }
       enviar.disabled = valor.length === 0;
     }

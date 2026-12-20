@@ -34,7 +34,6 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
-  -webkit-user-select: none;
   -webkit-touch-callout: none;          /* sin el menu de copiar al dejar el dedo */
   -webkit-tap-highlight-color: transparent;
 }
@@ -595,12 +594,40 @@ a { text-decoration: none; color: inherit; }
   transition: background .12s ease, color .12s ease;
 }
 .esquina .ayuda:hover { background: rgba(255, 255, 255, .13); color: #fff; }
-.esquina .ayuda svg { width: 17px; height: 17px; }
+.esquina .ayuda svg { width: 17px; height: 17px; flex-shrink: 0; }
 
 /* En pantallas angostas la esquina estorba al dialogo: se oculta */
 @media (max-width: 940px) {
   .esquina .ayuda { margin-top: 14px; }
 }
+/*
+  iPad de pie: la tarjeta ocupa casi todo el ancho y la esquina flotante le
+  caia encima del titulo. Aqui deja de flotar y se vuelve una fila arriba: la
+  hora a la izquierda y el buscador a la derecha. Acostado si cabe flotando.
+*/
+@media (orientation: portrait) {
+  .esquina {
+    /* relative y no static: el fondo es fixed y taparia a la hora. */
+    position: relative;
+    top: auto; left: auto;      /* los de la esquina flotante ya no aplican */
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 16px;
+    align-items: center;
+    padding: 18px 24px 0;
+  }
+  .esquina .hora, .esquina .fecha { grid-column: 1; }
+  .esquina .ayuda { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .escena { height: auto; min-height: calc(100vh - 110px); padding-top: 14px; }
+  body { overflow: auto; }
+}
+
+/* iPad acostado: la esquina si flota, pero con la tarjeta tan cerca el boton
+   la rozaba. En dos renglones cabe en el margen. */
+@media (orientation: landscape) and (max-width: 1200px) {
+  .esquina .ayuda { max-width: 170px; text-align: left; line-height: 1.25; }
+}
+
 @media (max-width: 720px) {
   .esquina { position: static; padding: 18px 22px 0; text-align: center; }
   .escena { height: auto; min-height: 100vh; }
