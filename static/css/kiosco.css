@@ -18,6 +18,12 @@
 
 * { box-sizing: border-box; }
 
+/* El Safari del iPad ignora maximum-scale del viewport: sin esto, teclear dos
+   veces seguidas la misma cifra (el 1 y el 1 de 1001) cuenta como doble toque
+   y la pantalla se acerca a la mitad de la captura. manipulation deja tocar y
+   desplazar, y quita solo el zoom. */
+html, body, button, a, input { touch-action: manipulation; }
+
 html, body { height: 100%; }
 
 body {
@@ -28,6 +34,9 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;          /* sin el menu de copiar al dejar el dedo */
+  -webkit-tap-highlight-color: transparent;
 }
 
 a { text-decoration: none; color: inherit; }
@@ -494,7 +503,8 @@ a { text-decoration: none; color: inherit; }
   background: rgba(255, 255, 255, .06);
   color: #fff;
   font-family: inherit;
-  font-size: 15px;
+  /* 16px como minimo: con menos, iOS hace zoom solo al tocar el campo. */
+  font-size: 16px;
 }
 .buscador input::placeholder { color: rgba(255, 255, 255, .38); }
 .buscador input:focus {
