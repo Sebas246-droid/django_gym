@@ -52,6 +52,11 @@ urlpatterns = [
         name='clientemembresia_update',
     ),
     path(
+        'ventas-membresia/<int:pk>/abonar/',
+        views.AbonoCreateView.as_view(),
+        name='abono_create',
+    ),
+    path(
         'ventas-membresia/<int:pk>/cancelar/',
         views.ClienteMembresiaCancelarView.as_view(),
         name='clientemembresia_cancelar',

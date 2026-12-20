@@ -10,6 +10,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import (
     CreateView,
@@ -21,8 +22,9 @@ from django.views.generic import (
 )
 
 from clientes import credencial, lectores, reglamento, rostros
-from clientes.forms import ClienteForm, ClienteMembresiaForm, MembresiaForm
+from clientes.forms import AbonoForm, ClienteForm, ClienteMembresiaForm, MembresiaForm
 from clientes.models import (
+    Abono,
     Asistencia,
     Cliente,
     ClienteMembresia,
@@ -118,7 +120,9 @@ class ClienteDetailView(GymQuerysetMixin, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx['membresias'] = self.object.membresias.select_related(
             'membresia', 'usuario'
-        )
+        ).prefetch_related('abonos')
+        # Lo que debe entre todas sus membresias, para verlo sin bajar a la tabla.
+        ctx['adeudo'] = sum(cm.saldo for cm in ctx['membresias'] if cm.debe)
         ctx['asistencias'] = self.object.asistencias.select_related('entrenamiento')[:20]
         # El historico esta ordenado del mas reciente al mas viejo.
         ctx['ultimo_peso'] = self.object.medidas.first()
@@ -246,7 +250,12 @@ class ClienteMembresiaListView(GymQuerysetMixin, ListView):
     paginate_by = 30
 
     def get_queryset(self):
-        return super().get_queryset().select_related('cliente', 'membresia', 'usuario')
+        return (
+            super()
+            .get_queryset()
+            .select_related('cliente', 'membresia', 'usuario')
+            .prefetch_related('abonos')
+        )
 
 
 class ClienteMembresiaCreateView(GymFormMixin, CreateView):
@@ -341,6 +350,61 @@ class ClienteMembresiaCancelarView(GymRequiredMixin, View):
         ):
             return destino
         return 'clientes:clientemembresia_list'
+
+
+class AbonoCreateView(GymFormMixin, CreateView):
+    """Cobrar una parte, o todo, de lo que quedo a deber una membresia."""
+
+    model = Abono
+    form_class = AbonoForm
+    template_name = 'clientes/abono_form.html'
+    mensaje_exito = None  # el aviso dice cuanto falta, lo arma form_valid
+
+    @cached_property
+    def venta(self):
+        # Se busca hasta que ya paso el login: antes no hay gimnasio con que
+        # filtrar, y la de otro gimnasio tiene que dar 404.
+        return get_object_or_404(
+            ClienteMembresia.objects.select_related('cliente', 'membresia'),
+            pk=self.kwargs['pk'],
+            gym=self.gym,
+            activo=True,
+        )
+
+    def get(self, request, *args, **kwargs):
+        if not self.venta.debe:
+            messages.info(request, 'Esa membresia ya esta pagada.')
+            return redirect('clientes:cliente_detail', self.venta.cliente_id)
+        return super().get(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['saldo'] = self.venta.saldo if self.venta.debe else 0
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['venta'] = self.venta
+        return ctx
+
+    def form_valid(self, form):
+        form.instance.membresia = self.venta
+        form.instance.usuario = self.request.user
+        form.instance.sucursal = self.sucursal_de_trabajo
+        respuesta = super().form_valid(form)
+        saldo = self.venta.saldo
+        if saldo:
+            messages.success(
+                self.request, f'Abono de {self.object.monto} guardado. Aun debe {saldo}.'
+            )
+        else:
+            messages.success(
+                self.request, f'Abono de {self.object.monto} guardado. Ya quedo pagada.'
+            )
+        return respuesta
+
+    def get_success_url(self):
+        return reverse('clientes:cliente_detail', args=[self.venta.cliente_id])
 
 
 # --- Asistencias ----------------------------------------------------------

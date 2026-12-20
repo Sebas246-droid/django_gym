@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% comment %}
+Abono a una membresia que se vendio sin cobrar completa. El monto llega
+propuesto con todo lo que debe: lo comun es que venga a liquidar.
+{% endcomment %}
+
+{% block title %}Abonar - GymPilot{% endblock %}
+{% block migas %}
+  / <a href="{% url 'clientes:cliente_list' %}">Clientes</a>
+  / <a href="{% url 'clientes:cliente_detail' venta.cliente.pk %}">{{ venta.cliente.nombre }}</a>
+  / <span>Abonar</span>
+{% endblock %}
+{% block encabezado %}Abonar a {{ venta.membresia.nombre }}{% endblock %}
+
+{% block content %}
+<div class="o-hoja o-hoja-angosta">
+  <table class="o-lista o-datos">
+    <tbody>
+      <tr><th>Socio</th><td>{{ venta.cliente.nombre }}</td></tr>
+      <tr><th>Vigencia</th><td>{{ venta.inicio|date:'d/m/Y' }} &ndash; {{ venta.fin|date:'d/m/Y' }}</td></tr>
+      <tr><th>Total</th><td>{{ venta.total }}</td></tr>
+      <tr><th>Pagado</th><td>{{ venta.pagado }}</td></tr>
+      <tr><th>Debe</th><td><strong>{{ venta.saldo }}</strong></td></tr>
+    </tbody>
+  </table>
+
+  <form method="post" class="o-form">
+    {% csrf_token %}
+    {% for campo in form %}
+      {% include 'core/_campo.html' %}
+    {% endfor %}
+    <div class="o-form-acciones">
+      <button type="submit" class="btn btn-primario">Guardar abono</button>
+      <a href="{% url 'clientes:cliente_detail' venta.cliente.pk %}" class="btn">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

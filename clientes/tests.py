@@ -20,6 +20,7 @@ from PIL import Image
 
 from clientes import credencial, lectores, reglamento
 from clientes.models import (
+    Abono,
     Asistencia,
     Cliente,
     ClienteMembresia,
@@ -1483,3 +1484,157 @@ class LectorFalsoTest(TestCase):
     def test_sin_dedo_en_el_sensor_avisa(self):
         with self.assertRaises(lectores.ErrorDeLector):
             lectores.LectorFalso().capturar()
+
+
+class PagoParcialTest(BaseGymTest):
+    """Vender una membresia dejando saldo y cobrarlo despues con abonos."""
+
+    def setUp(self):
+        super().setUp()
+        self.cliente = self.crear_cliente('Socio Debe')
+
+    def vender(self, **extra):
+        return self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': str(self.cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+            **extra,
+        })
+
+    def venta(self):
+        return ClienteMembresia.objects.get(cliente=self.cliente)
+
+    def ingresos_hoy(self):
+        return self.client.get(reverse('core:dashboard')).context['ingresos_hoy']
+
+    def test_sin_anticipo_es_pago_completo(self):
+        self.vender()
+        venta = self.venta()
+        self.assertIsNone(venta.anticipo)
+        self.assertEqual(venta.saldo, 0)
+        self.assertFalse(venta.debe)
+
+    def test_paga_una_parte_y_queda_debiendo_el_resto(self):
+        self.vender(anticipo='200')
+        venta = self.venta()
+        self.assertEqual(venta.pagado, 200)
+        self.assertEqual(venta.saldo, 400)
+        self.assertTrue(venta.debe)
+
+        ficha = self.client.get(reverse('clientes:cliente_detail', args=[self.cliente.pk]))
+        self.assertContains(ficha, 'Debe 400')
+        self.assertContains(ficha, reverse('clientes:abono_create', args=[venta.pk]))
+
+    def test_la_membresia_da_acceso_aunque_deba(self):
+        self.vender(anticipo='100')
+        self.assertTrue(self.cliente.esta_al_corriente)
+
+    def test_el_corte_cuenta_solo_lo_que_entrego(self):
+        self.vender(anticipo='200')
+        self.assertEqual(self.ingresos_hoy(), 200)
+
+    def test_abonar_suma_al_corte_y_baja_el_saldo(self):
+        self.vender(anticipo='200')
+        venta = self.venta()
+        respuesta = self.client.post(
+            reverse('clientes:abono_create', args=[venta.pk]),
+            {'monto': '150', 'metodo_pago': 'transferencia'},
+        )
+        self.assertRedirects(
+            respuesta, reverse('clientes:cliente_detail', args=[self.cliente.pk])
+        )
+        self.assertEqual(self.venta().saldo, 250)
+        abono = Abono.objects.get()
+        self.assertEqual(abono.usuario, self.usuario)
+        self.assertEqual(abono.sucursal, self.sucursal)
+        self.assertEqual(self.ingresos_hoy(), 350)
+
+    def test_liquidar_quita_la_deuda(self):
+        self.vender(anticipo='200')
+        venta = self.venta()
+        self.client.post(
+            reverse('clientes:abono_create', args=[venta.pk]),
+            {'monto': '400', 'metodo_pago': 'efectivo'},
+        )
+        self.assertFalse(self.venta().debe)
+        ficha = self.client.get(reverse('clientes:cliente_detail', args=[self.cliente.pk]))
+        self.assertNotContains(ficha, '>Debe ')
+
+    def test_no_se_abona_mas_de_lo_que_debe(self):
+        self.vender(anticipo='200')
+        venta = self.venta()
+        respuesta = self.client.post(
+            reverse('clientes:abono_create', args=[venta.pk]),
+            {'monto': '401', 'metodo_pago': 'efectivo'},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(Abono.objects.exists())
+
+    def test_el_anticipo_no_puede_pasar_del_total(self):
+        self.vender(anticipo='601')
+        self.assertFalse(ClienteMembresia.objects.filter(cliente=self.cliente).exists())
+
+    def test_anticipo_igual_al_total_es_pago_completo(self):
+        self.vender(anticipo='600')
+        self.assertIsNone(self.venta().anticipo)
+
+    def test_el_anticipo_respeta_el_descuento(self):
+        self.vender(descuento='100', anticipo='500')
+        self.assertFalse(self.venta().debe)
+
+    def test_cancelada_no_cuenta_como_deuda(self):
+        self.vender(anticipo='200')
+        venta = self.venta()
+        venta.estado = ClienteMembresia.CANCELADA
+        venta.save()
+        self.assertFalse(venta.debe)
+
+    def test_no_se_abona_a_otro_gimnasio(self):
+        otro = Gym.objects.create(nombre='Otro', plan=Plan.objects.get(nombre='Pro'))
+        ajena = ClienteMembresia.objects.create(
+            gym=otro,
+            cliente=Cliente.objects.create(
+                gym=otro, sucursal=Sucursal.objects.get(gym=otro, nombre='Principal'),
+                nombre='Ajeno',
+            ),
+            membresia=Membresia.objects.create(
+                gym=otro, nombre='M', precio=500, duracion_dias=30
+            ),
+            precio=500, anticipo=100,
+        )
+        respuesta = self.client.get(reverse('clientes:abono_create', args=[ajena.pk]))
+        self.assertEqual(respuesta.status_code, 404)
+
+
+class TelefonoSoloNumerosTest(BaseGymTest):
+    def datos(self, **extra):
+        return {
+            'nombre': 'Luis Pena',
+            'sucursal': self.sucursal.pk,
+            'nivel_actividad': '',
+            **extra,
+        }
+
+    def test_quita_espacios_y_guiones(self):
+        self.client.post(
+            reverse('clientes:cliente_create'),
+            self.datos(telefono='55 1234-5678', telefono_contacto_emergencia='(55) 8765 4321'),
+        )
+        cliente = Cliente.objects.get(nombre='Luis Pena')
+        self.assertEqual(cliente.telefono, '5512345678')
+        self.assertEqual(cliente.telefono_contacto_emergencia, '5587654321')
+
+    def test_rechaza_letras(self):
+        respuesta = self.client.post(
+            reverse('clientes:cliente_create'), self.datos(telefono='55abc123')
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Escribe solo numeros.')
+        self.assertFalse(Cliente.objects.filter(nombre='Luis Pena').exists())
+
+    def test_abre_el_teclado_numerico(self):
+        html = self.client.get(reverse('clientes:cliente_create')).content.decode()
+        campo = re.search(r'<input[^>]*name="telefono"[^>]*>', html).group(0)
+        self.assertIn('inputmode="numeric"', campo)
+        self.assertIn('data-solo-numeros', campo)

@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django import forms
@@ -5,6 +6,7 @@ from django.utils import timezone
 
 from clientes.models import (
     NIVELES_ACTIVIDAD,
+    Abono,
     Asistencia,
     Cliente,
     ClienteMembresia,
@@ -12,6 +14,28 @@ from clientes.models import (
 )
 from core.forms import FechaInput, GymModelForm
 from core.models import Sucursal
+
+
+#: Lo que la gente escribe entre los digitos de un telefono y no es un error.
+SEPARADORES_TELEFONO = re.compile(r'[\s\-().+]')
+
+
+def solo_digitos(valor):
+    """
+    El telefono limpio, solo con numeros. Los espacios y guiones se quitan sin
+    quejarse; una letra si es un error, porque ese numero no se puede marcar.
+    """
+    valor = SEPARADORES_TELEFONO.sub('', valor or '')
+    if valor and not valor.isdigit():
+        raise forms.ValidationError('Escribe solo numeros.')
+    return valor
+
+
+def teclado_numerico(campo):
+    """En el celular o el iPad abre el teclado de numeros, no el de letras."""
+    campo.widget.attrs.update(
+        {'inputmode': 'numeric', 'pattern': '[0-9]*', 'data-solo-numeros': ''}
+    )
 
 
 class ClienteForm(GymModelForm):
@@ -66,6 +90,8 @@ class ClienteForm(GymModelForm):
         # Bloqueado: se ve, pero no se edita. Un campo deshabilitado ademas
         # ignora lo que llegue en el POST, asi que tampoco se cambia a mano
         # armando la peticion. Cambiarlo tumbaria la credencial ya entregada.
+        teclado_numerico(self.fields['telefono'])
+        teclado_numerico(self.fields['telefono_contacto_emergencia'])
         numero = self.fields['numero_usuario']
         numero.disabled = True
         if not self.instance.pk:
@@ -74,6 +100,12 @@ class ClienteForm(GymModelForm):
             ultimo = self.instance.medidas.first()
             if ultimo:
                 self.fields['peso_kg'].initial = ultimo.peso_kg
+
+    def clean_telefono(self):
+        return solo_digitos(self.cleaned_data.get('telefono'))
+
+    def clean_telefono_contacto_emergencia(self):
+        return solo_digitos(self.cleaned_data.get('telefono_contacto_emergencia'))
 
     def save(self, commit=True):
         cliente = super().save(commit=commit)
@@ -128,6 +160,7 @@ class ClienteMembresiaForm(GymModelForm):
             'inicio',
             'precio',
             'descuento',
+            'anticipo',
             'metodo_pago',
             'comprobante',
             'observaciones',
@@ -148,6 +181,13 @@ class ClienteMembresiaForm(GymModelForm):
             'Descuento (opcional)',
             'Vacio es sin descuento.',
         )
+        self._volver_opcional(
+            'anticipo',
+            'Paga ahora (opcional)',
+            'Vacio es que paga completo. Si deja a deber, escribe lo que '
+            'entrega hoy: el resto queda como saldo y se abona despues.',
+        )
+        self.fields['anticipo'].widget.attrs['placeholder'] = 'Completo'
         self.fields['comprobante'].label = 'Comprobante (opcional)'
         self.fields['comprobante'].help_text = (
             'Foto del ticket o PDF de la transferencia. Hasta 10 MB.'
@@ -194,6 +234,7 @@ class ClienteMembresiaForm(GymModelForm):
         # El modelo no admite nulo en estos dos: en blanco significa cero.
         if datos.get('descuento') is None:
             datos['descuento'] = 0
+        self._revisar_anticipo(datos)
 
         valor = datos.get('cliente')
         if not valor:
@@ -224,7 +265,8 @@ class ClienteMembresiaForm(GymModelForm):
                 gym=self.gym,
                 sucursal=sucursal,
                 nombre=datos['cliente_nuevo_nombre'].strip(),
-                telefono=(datos.get('cliente_nuevo_telefono') or '').strip(),
+                # El modal ya solo deja teclear numeros; esto cubre lo pegado.
+                telefono=re.sub(r'\D', '', datos.get('cliente_nuevo_telefono') or ''),
             )
         else:
             elegido = Cliente.objects.filter(
@@ -238,6 +280,20 @@ class ClienteMembresiaForm(GymModelForm):
 
         self._encadenar(datos)
         return datos
+
+    def _revisar_anticipo(self, datos):
+        anticipo, precio = datos.get('anticipo'), datos.get('precio')
+        if anticipo is None or precio is None:
+            return
+        total = precio - (datos.get('descuento') or 0)
+        if anticipo < 0:
+            self.add_error('anticipo', 'No puede ser negativo.')
+        elif anticipo > total:
+            self.add_error('anticipo', f'Es mas que el total ({total}).')
+        elif anticipo == total:
+            # Pagar todo por este campo es lo mismo que dejarlo vacio, y asi
+            # no aparece una deuda en cero.
+            datos['anticipo'] = None
 
     def _encadenar(self, datos):
         """
@@ -285,3 +341,28 @@ class AsistenciaForm(GymModelForm):
     class Meta:
         model = Asistencia
         fields = ['cliente', 'sucursal', 'entrenamiento', 'tipo']
+
+
+class AbonoForm(GymModelForm):
+    """Un pago a cuenta del saldo de una membresia."""
+
+    class Meta:
+        model = Abono
+        fields = ['monto', 'metodo_pago']
+        labels = {'monto': 'Abona'}
+
+    def __init__(self, *args, saldo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.saldo = saldo
+        self.fields['monto'].widget.attrs['inputmode'] = 'decimal'
+        if saldo is not None:
+            self.fields['monto'].initial = saldo
+            self.fields['monto'].help_text = f'Debe {saldo}.'
+
+    def clean_monto(self):
+        monto = self.cleaned_data['monto']
+        if monto <= 0:
+            raise forms.ValidationError('Tiene que ser mayor a cero.')
+        if self.saldo is not None and monto > self.saldo:
+            raise forms.ValidationError(f'Es mas de lo que debe ({self.saldo}).')
+        return monto

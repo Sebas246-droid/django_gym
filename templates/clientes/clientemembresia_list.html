@@ -41,13 +41,20 @@
           </td>
           <td class="num">{{ cm.precio }}</td>
           <td class="num">{{ cm.descuento }}</td>
-          <td class="num"><strong>{{ cm.total }}</strong></td>
+          <td class="num">
+            <strong>{{ cm.total }}</strong>
+            {% if cm.debe %}<br><span class="pill pill-aviso">Debe {{ cm.saldo }}</span>{% endif %}
+          </td>
           <td class="texto-tenue">{{ cm.get_metodo_pago_display }}</td>
           <td class="texto-tenue">{{ cm.usuario|default:'-' }}</td>
           <td class="acciones">
             {% if cm.comprobante %}
               <a href="{{ cm.comprobante.url }}" target="_blank" rel="noopener"
                  class="btn-enlace">Comprobante</a>
+            {% endif %}
+            {% if cm.debe %}
+              <a href="{% url 'clientes:abono_create' cm.pk %}"
+                 class="btn-enlace">Abonar</a>
             {% endif %}
             {% if cm.estado != 'cancelada' %}
               <a href="{% url 'clientes:clientemembresia_update' cm.pk %}"

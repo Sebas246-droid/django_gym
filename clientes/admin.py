@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from clientes.models import (
+    Abono,
     Asistencia,
     Cliente,
     ClienteMembresia,
@@ -45,6 +46,12 @@ class ClienteMembresiaAdmin(admin.ModelAdmin):
     list_display = ['cliente', 'membresia', 'inicio', 'fin', 'estado',
                     'precio', 'metodo_pago', 'usuario']
     list_filter = ['gym', 'estado', 'metodo_pago']
+
+
+@admin.register(Abono)
+class AbonoAdmin(admin.ModelAdmin):
+    list_display = ['membresia', 'monto', 'metodo_pago', 'fecha', 'usuario']
+    list_filter = ['gym', 'metodo_pago']
 
 
 @admin.register(Asistencia)

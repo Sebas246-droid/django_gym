@@ -41,7 +41,8 @@ el boton de al lado lo da de alta desde un modal, sin abandonar la venta.
                    data-destino="id_cliente_nuevo_nombre" data-etiqueta data-obligatorio>
 
             <label for="cliente-telefono" class="separado">Telefono</label>
-            <input type="text" id="cliente-telefono" maxlength="30"
+            <input type="tel" id="cliente-telefono" maxlength="30"
+                   inputmode="numeric" pattern="[0-9]*" data-solo-numeros
                    placeholder="Opcional"
                    data-destino="id_cliente_nuevo_telefono">
 

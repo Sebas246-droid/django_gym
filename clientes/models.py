@@ -408,6 +408,13 @@ class ClienteMembresia(GymModel):
         max_length=15, choices=METODOS_PAGO, default='efectivo'
     )
     fecha_pago = models.DateTimeField(default=timezone.now)
+    # Lo que el socio entrego al comprar, cuando no pago completo. Vacio es que
+    # pago todo: asi las ventas de antes de que existiera siguen cuadrando sin
+    # tocarlas. Lo que falta se va cubriendo con abonos, cada uno con su fecha,
+    # porque el dinero entra al cajon el dia del abono y no el de la venta.
+    anticipo = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
     # Foto del ticket o PDF de la transferencia. Sirve para aclarar un cobro
     # que el socio reclama meses despues, cuando ya nadie se acuerda.
     comprobante = models.FileField(
@@ -447,6 +454,25 @@ class ClienteMembresia(GymModel):
     def total(self):
         return self.precio - self.descuento
 
+    @property
+    def cobrado_al_vender(self):
+        """Lo que entro a caja el dia de la venta."""
+        return self.total if self.anticipo is None else self.anticipo
+
+    @property
+    def pagado(self):
+        abonado = sum(a.monto for a in self.abonos.all() if a.activo)
+        return self.cobrado_al_vender + abonado
+
+    @property
+    def saldo(self):
+        """Lo que todavia debe. Nunca negativo."""
+        return max(self.total - self.pagado, 0)
+
+    @property
+    def debe(self):
+        return self.estado != self.CANCELADA and self.saldo > 0
+
     @classmethod
     def vigentes_en(cls, dia=None):
         """
@@ -484,6 +510,55 @@ class ClienteMembresia(GymModel):
         if self.estado == self.VIGENTE and self.fin < timezone.localdate():
             self.estado = self.VENCIDA
         super().save(*args, **kwargs)
+
+
+class Abono(GymModel):
+    """
+    Un pago a cuenta de una membresia que se vendio sin cobrar completa.
+
+    Va en su propia tabla y no sumado a la venta porque el corte del dia tiene
+    que contar el dinero el dia que de verdad entro al cajon.
+    """
+
+    membresia = models.ForeignKey(
+        ClienteMembresia, on_delete=models.CASCADE, related_name='abonos'
+    )
+    sucursal = models.ForeignKey(
+        'core.Sucursal',
+        on_delete=models.PROTECT,
+        related_name='abonos',
+        null=True,
+        blank=True,
+    )
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    metodo_pago = models.CharField(
+        max_length=15, choices=ClienteMembresia.METODOS_PAGO, default='efectivo'
+    )
+    fecha = models.DateTimeField(default=timezone.now)
+    usuario = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='abonos_cobrados',
+        null=True,
+    )
+
+    class Meta:
+        ordering = ['-fecha']
+        verbose_name = 'Abono'
+        verbose_name_plural = 'Abonos'
+
+    def __str__(self):
+        return f'Abono de {self.monto} a {self.membresia}'
+
+    @classmethod
+    def cobrados_en(cls, gym, dia, sucursal=None):
+        """Los abonos que entraron ese dia, sin los de membresias canceladas."""
+        qs = cls.objects.filter(gym=gym, activo=True, fecha__date=dia).exclude(
+            membresia__estado=ClienteMembresia.CANCELADA
+        )
+        if sucursal is not None:
+            qs = qs.filter(sucursal=sucursal)
+        return qs
 
 
 class Asistencia(GymModel):

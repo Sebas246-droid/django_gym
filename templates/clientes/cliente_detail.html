@@ -43,6 +43,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
       <span class="pill pill-ok">Vigente al {{ vigente.fin|date:'d/m/Y' }}</span>
     {% endif %}
   {% endwith %}
+  {% if adeudo %}<span class="pill pill-alerta">Debe {{ adeudo }}</span>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -178,7 +179,10 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
                   <span class="pill pill-alerta">Cancelada</span>
                 {% endif %}
               </td>
-              <td class="num">{{ cm.total }}</td>
+              <td class="num">
+                {{ cm.total }}
+                {% if cm.debe %}<br><span class="pill pill-aviso">Debe {{ cm.saldo }}</span>{% endif %}
+              </td>
               <td class="texto-tenue celda-cobro">
                 {{ cm.get_metodo_pago_display }}
                 {% if cm.usuario %}<small>{{ cm.usuario }}</small>{% endif %}
@@ -190,6 +194,10 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
                 {% if cm.comprobante %}
                   <a href="{{ cm.comprobante.url }}" target="_blank" rel="noopener"
                      class="btn-enlace">Comprobante</a>
+                {% endif %}
+                {% if cm.debe %}
+                  <a href="{% url 'clientes:abono_create' cm.pk %}"
+                     class="btn-enlace">Abonar</a>
                 {% endif %}
                 {% if cm.estado != 'cancelada' %}
                   <a href="{% url 'clientes:clientemembresia_update' cm.pk %}"

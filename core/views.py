@@ -14,7 +14,7 @@ from django.views.generic import (
     View,
 )
 
-from clientes.models import Asistencia, Cliente, ClienteMembresia, Membresia
+from clientes.models import Abono, Asistencia, Cliente, ClienteMembresia, Membresia
 from core.forms import PALETAS, GymForm, GymImagenForm, GymSitioForm, PlanForm, SucursalForm
 from core.mixins import (
     AdminRequiredMixin,
@@ -184,10 +184,16 @@ class DashboardView(GymRequiredMixin, TemplateView):
             Venta.objects.filter(gym=gym, fecha__date=hoy, estado=Venta.CONFIRMADA)
         )
         ingreso_mostrador = ventas_hoy.aggregate(t=Sum('total'))['t'] or 0
+        # De una membresia que quedo a deber solo cuenta lo que entrego; el
+        # resto entra el dia de cada abono.
         ingreso_membresias = sum(
-            cm.total for cm in ClienteMembresia.cobradas_aparte(gym, hoy, sede)
+            cm.cobrado_al_vender
+            for cm in ClienteMembresia.cobradas_aparte(gym, hoy, sede)
         )
-        ctx['ingresos_hoy'] = ingreso_mostrador + ingreso_membresias
+        ingreso_abonos = (
+            Abono.cobrados_en(gym, hoy, sede).aggregate(t=Sum('monto'))['t'] or 0
+        )
+        ctx['ingresos_hoy'] = ingreso_mostrador + ingreso_membresias + ingreso_abonos
         ctx['ventas_hoy'] = ventas_hoy.count()
         # Aqui si cuentan todas: es cuantas se vendieron, no cuanto entro.
         ctx['membresias_vendidas_hoy'] = self._de_la_sede(
