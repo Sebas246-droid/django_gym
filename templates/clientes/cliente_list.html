@@ -5,6 +5,7 @@
 {% block encabezado %}Clientes{% endblock %}
 
 {% block acciones %}
+  <a href="{% url 'ventas:venta_list' %}" class="btn">Cobros de hoy</a>
   <a href="{% url 'clientes:clientemembresia_create' %}" class="btn">Vender membresia</a>
   <a href="{% url 'clientes:cliente_create' %}" class="btn btn-primario">Nuevo cliente</a>
 {% endblock %}

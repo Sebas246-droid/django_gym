@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% load humanize %}
 
-{% block title %}Ventas - GymPilot{% endblock %}
+{% block title %}Cobros del dia - GymPilot{% endblock %}
 {% block migas %}
-  / <a href="{% url 'ventas:pos' %}">Punto de venta</a> / <span>Ventas</span>
+  / <a href="{% url 'ventas:pos' %}">Punto de venta</a> / <span>Cobros del dia</span>
 {% endblock %}
 {% block encabezado %}Punto de venta{% endblock %}
 
@@ -69,7 +69,7 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
     <div class="corte-total">
       <span class="etiqueta">Cobrado</span>
       <strong>{{ total_dia|floatformat:0|intcomma }}</strong>
-      <span class="etiqueta">{{ tickets }} ticket{{ tickets|pluralize }}</span>
+      <span class="etiqueta">{{ tickets }} cobro{{ tickets|pluralize }}</span>
     </div>
     {% for etiqueta, importe in metodos %}
       <div class="corte-metodo">
@@ -80,34 +80,54 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
   </div>
 </section>
 
+{% if por_usuario %}
+  {% comment %}Lo que cada quien cobro: es lo que entrega al cerrar su turno.{% endcomment %}
+  <div class="o-tabla-caja">
+    <table class="o-lista">
+      <thead>
+        <tr><th>Usuario</th><th class="num">Cobros</th><th class="num">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for quien, suma, cuantos in por_usuario %}
+          <tr>
+            <td><strong>{{ quien }}</strong></td>
+            <td class="num">{{ cuantos }}</td>
+            <td class="num"><strong>{{ suma|floatformat:2|intcomma }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
 <div class="o-tabla-caja">
   <table class="o-lista">
     <thead>
       <tr>
-        <th>#</th><th>Hora</th><th>Cliente</th><th>Cobro</th>
-        <th class="num">Desc.</th><th class="num">Total</th>
-        <th>Pago</th><th class="acciones"></th>
+        <th>Hora</th><th>Que</th><th>Cliente</th><th>Usuario</th>
+        <th>Pago</th><th class="num">Importe</th><th class="acciones"></th>
       </tr>
     </thead>
     <tbody>
-      {% for v in ventas %}
+      {% for c in cobros %}
         <tr>
-          <td><a href="{% url 'ventas:venta_detail' v.pk %}" class="enlace-detalle">{{ v.pk }}</a></td>
-          <td class="texto-tenue hora">{{ v.fecha|date:'H:i' }}</td>
-          <td>{{ v.cliente|default:'Mostrador' }}</td>
-          <td class="texto-tenue">{{ v.usuario|default:'-' }}</td>
-          <td class="num">{{ v.descuento }}</td>
-          <td class="num"><strong>{{ v.total }}</strong></td>
-          <td class="texto-tenue">{{ v.get_metodo_pago_display }}</td>
+          <td class="texto-tenue hora">{{ c.fecha|date:'H:i' }}</td>
+          <td>
+            <span class="pill {% if c.tipo == 'Caja' %}pill-gris{% elif c.tipo == 'Abono' %}pill-aviso{% else %}pill-ok{% endif %}">{{ c.tipo }}</span>
+            {{ c.concepto }}
+          </td>
+          <td>{{ c.cliente|default:'Mostrador' }}</td>
+          <td class="texto-tenue">{{ c.usuario|default:'-' }}</td>
+          <td class="texto-tenue">{{ c.metodo }}</td>
+          <td class="num"><strong>{{ c.importe }}</strong></td>
           <td class="acciones">
-            <a href="{% url 'ventas:venta_detail' v.pk %}" class="btn-enlace">Ticket</a>
+            <a href="{{ c.enlace }}" class="btn-enlace">{{ c.enlace_texto }}</a>
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="8" class="vacio">
+        <tr><td colspan="7" class="vacio">
           {% if es_hoy %}
-            Todavia no se cobra nada hoy. Se cobra en la
-            <a href="{% url 'ventas:pos' %}">caja</a>.
+            Todavia no se cobra nada hoy.
           {% else %}
             Ese dia no se cobro nada.
           {% endif %}

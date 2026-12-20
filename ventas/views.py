@@ -12,11 +12,12 @@ dejaba borradores en cero que se veian en el historial como si fueran ventas.
 
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Sum
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.views.generic import DetailView, ListView
 
+from clientes.models import Abono, ClienteMembresia
 from core.mixins import GymQuerysetMixin
 from ventas.models import Venta
 
@@ -71,39 +72,102 @@ class VentaListView(GymQuerysetMixin, ListView):
                 return elegida
         return self.sucursal_de_trabajo
 
+    def cobros(self):
+        """
+        Todo el dinero que entro ese dia, venga de donde venga, en una lista.
+
+        La caja no es el unico lugar donde se cobra: una membresia vendida
+        desde su propia pantalla y el abono de quien quedo a deber tambien son
+        dinero en el cajon. Antes aqui solo salian las ventas de la caja, y el
+        corte no cuadraba con el efectivo ni con el tablero.
+        """
+        filas = []
+        for v in self.get_queryset():
+            filas.append({
+                'fecha': v.fecha,
+                'tipo': 'Caja',
+                'concepto': f'Ticket #{v.pk}',
+                'cliente': v.cliente,
+                'usuario': v.usuario,
+                'metodo': v.get_metodo_pago_display(),
+                'importe': v.total,
+                'enlace': reverse('ventas:venta_detail', args=[v.pk]),
+                'enlace_texto': 'Ticket',
+            })
+
+        membresias = ClienteMembresia.cobradas_aparte(
+            self.gym, self.dia, self.sucursal_vista
+        ).select_related('cliente', 'membresia', 'usuario')
+        for cm in membresias:
+            concepto = cm.membresia.nombre
+            if cm.anticipo is not None:
+                concepto += ' (pago parcial)'
+            filas.append({
+                'fecha': cm.fecha_pago,
+                'tipo': 'Membresia',
+                'concepto': concepto,
+                'cliente': cm.cliente,
+                'usuario': cm.usuario,
+                'metodo': cm.get_metodo_pago_display(),
+                'importe': cm.cobrado_al_vender,
+                'enlace': reverse('clientes:cliente_detail', args=[cm.cliente_id]),
+                'enlace_texto': 'Ficha',
+            })
+
+        abonos = Abono.cobrados_en(
+            self.gym, self.dia, self.sucursal_vista
+        ).select_related('membresia__cliente', 'membresia__membresia', 'usuario')
+        for abono in abonos:
+            filas.append({
+                'fecha': abono.fecha,
+                'tipo': 'Abono',
+                'concepto': f'Abono a {abono.membresia.membresia.nombre}',
+                'cliente': abono.membresia.cliente,
+                'usuario': abono.usuario,
+                'metodo': abono.get_metodo_pago_display(),
+                'importe': abono.monto,
+                'enlace': reverse(
+                    'clientes:cliente_detail', args=[abono.membresia.cliente_id]
+                ),
+                'enlace_texto': 'Ficha',
+            })
+
+        filas.sort(key=lambda f: f['fecha'], reverse=True)
+        return filas
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
-        cobradas = self.get_queryset()
+        cobros = self.cobros()
 
-        resumen = cobradas.aggregate(total=Sum('total'), tickets=Count('pk'))
-        # El corte por metodo es lo que se compara contra el efectivo en el cajon.
-        #
-        # El order_by() vacio no sobra: el listado viene ordenado por fecha, y
-        # esa fecha se cuela en el GROUP BY. Con eso el agrupado devuelve un
-        # renglon por venta en vez de uno por metodo, y el diccionario se queda
-        # con el importe de la ultima. Tres cobros de 100 en efectivo salian
-        # como "Efectivo 100" al lado de un "Cobrado 300".
-        por_metodo = {
-            fila['metodo_pago']: fila['suma']
-            for fila in cobradas.order_by()
-            .values('metodo_pago')
-            .annotate(suma=Sum('total'))
-        }
+        # El corte por metodo es lo que se compara contra el efectivo en el
+        # cajon; por usuario, lo que cada quien tiene que entregar al cerrar.
+        por_metodo = {}
+        por_usuario = {}
+        for fila in cobros:
+            por_metodo[fila['metodo']] = por_metodo.get(fila['metodo'], 0) + fila['importe']
+            quien = str(fila['usuario']) if fila['usuario'] else 'Sin usuario'
+            suma, cuantos = por_usuario.get(quien, (0, 0))
+            por_usuario[quien] = (suma + fila['importe'], cuantos + 1)
 
         ctx.update({
+            'cobros': cobros,
             'dia': self.dia,
             'es_hoy': self.dia == hoy,
             'dia_anterior': self.dia - timedelta(days=1),
             # Adelantarse a manana no tiene sentido: no hay nada cobrado ahi.
             'dia_siguiente': self.dia + timedelta(days=1) if self.dia < hoy else None,
             'hoy': hoy,
-            'total_dia': resumen['total'] or 0,
-            'tickets': resumen['tickets'],
+            'total_dia': sum(f['importe'] for f in cobros),
+            'tickets': len(cobros),
             'metodos': [
-                (etiqueta, por_metodo.get(clave, 0))
-                for clave, etiqueta in Venta.METODOS_PAGO
+                (etiqueta, por_metodo.get(etiqueta, 0))
+                for _, etiqueta in Venta.METODOS_PAGO
             ],
+            'por_usuario': sorted(
+                ((quien, suma, cuantos) for quien, (suma, cuantos) in por_usuario.items()),
+                key=lambda fila: -fila[1],
+            ),
             'sucursales': self.sucursales,
             'sucursal_vista': self.sucursal_vista,
             # El selector solo estorba en un gimnasio de una sola sede.

@@ -1638,3 +1638,41 @@ class TelefonoSoloNumerosTest(BaseGymTest):
         campo = re.search(r'<input[^>]*name="telefono"[^>]*>', html).group(0)
         self.assertIn('inputmode="numeric"', campo)
         self.assertIn('data-solo-numeros', campo)
+
+
+class CorteConMembresiasTest(BaseGymTest):
+    """El corte del dia junta la caja, las membresias y los abonos."""
+
+    def test_el_corte_incluye_membresias_y_abonos_con_quien_cobro(self):
+        cliente = self.crear_cliente('Socia Corte')
+        self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': str(cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+            'anticipo': '200',
+        })
+        venta = ClienteMembresia.objects.get(cliente=cliente)
+        self.client.post(
+            reverse('clientes:abono_create', args=[venta.pk]),
+            {'monto': '100', 'metodo_pago': 'tarjeta'},
+        )
+
+        respuesta = self.client.get(reverse('ventas:venta_list'))
+        ctx = respuesta.context
+
+        self.assertEqual(ctx['total_dia'], 300)
+        self.assertEqual(ctx['tickets'], 2)
+        metodos = dict(ctx['metodos'])
+        self.assertEqual(metodos['Efectivo'], 200)
+        self.assertEqual(metodos['Tarjeta'], 100)
+        self.assertEqual(ctx['por_usuario'], [('recepcion', 300, 2)])
+        self.assertContains(respuesta, 'Socia Corte')
+        self.assertContains(respuesta, 'Abono a Mensual')
+        # El tablero y el corte dicen lo mismo.
+        tablero = self.client.get(reverse('core:dashboard')).context['ingresos_hoy']
+        self.assertEqual(tablero, ctx['total_dia'])
+
+    def test_se_llega_desde_clientes(self):
+        respuesta = self.client.get(reverse('clientes:cliente_list'))
+        self.assertContains(respuesta, reverse('ventas:venta_list'))
