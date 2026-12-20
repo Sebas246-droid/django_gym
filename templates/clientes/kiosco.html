@@ -309,17 +309,24 @@ buscador de "no recuerdo mi numero" si hace falta.
   // Teclado numerico
   const campo = document.querySelector('#numero');
   if (campo) {
-    const casillas = [...document.querySelectorAll('.casilla')];
+    /*
+      Arreglo de a de veras y bucles for de toda la vida, sin [...] ni forEach
+      sobre la lista: Chrome en un iPad con iOS 15 dejaba `casillas` sin
+      forEach, el teclado tronaba al cargar y ningun numero se escribia.
+    */
+    const casillas = Array.prototype.slice.call(document.querySelectorAll('.casilla'));
     const enviar = document.querySelector('#enviar');
     const largo = casillas.length;
 
     function pintar() {
       const valor = campo.value;
-      casillas.forEach(function (casilla, i) {
-        casilla.textContent = valor[i] || '';
-        casilla.classList.toggle('llena', Boolean(valor[i]));
-        casilla.classList.toggle('activa', i === valor.length);
-      });
+      for (let i = 0; i < casillas.length; i++) {
+        const casilla = casillas[i];
+        const digito = valor.charAt(i);
+        casilla.textContent = digito;
+        if (digito) { casilla.classList.add('llena'); } else { casilla.classList.remove('llena'); }
+        if (i === valor.length) { casilla.classList.add('activa'); } else { casilla.classList.remove('activa'); }
+      }
       // Sin ?. ni replaceChildren: un iPad con iOS viejo no los conoce, y un
       // error aqui deja el teclado sin escribir.
       if (valor.length < largo && casillas[valor.length]) {
@@ -340,9 +347,12 @@ buscador de "no recuerdo mi numero" si hace falta.
       if (campo.value.length) { document.querySelector('#form-acceso').submit(); }
     }
 
-    document.querySelectorAll('.tecla').forEach(function (tecla) {
-      tecla.addEventListener('click', function () { escribir(tecla.dataset.valor); });
-    });
+    const teclas = document.querySelectorAll('.tecla');
+    for (let i = 0; i < teclas.length; i++) {
+      teclas[i].addEventListener('click', function () {
+        escribir(this.getAttribute('data-valor'));
+      });
+    }
     document.querySelector('#borrar').addEventListener('click', function () {
       campo.value = campo.value.slice(0, -1);
       pintar();
