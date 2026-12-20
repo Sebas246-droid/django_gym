@@ -16,7 +16,7 @@ de paso, lo que se imprima sale del tamano correcto.
 
 from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat
 
 #: Pixeles por milimetro. Con 14 la tarjeta sale de 1198 px de ancho: nitida en
 #: un telefono y, si se imprime, a unos 355 ppp.
@@ -28,6 +28,9 @@ MARGEN_MM = 3.5          # aire alrededor, para que se vean las esquinas
 TIRA_MM = 8              # la franja de color de arriba
 PADDING_MM = 4
 RETRATO_MM = (22, 30)
+
+MARCA_MM = 40            # el logo de fondo, del lado de los datos
+MARCA_OPACIDAD = 0.10    # apenas visible: que se note el gimnasio sin tapar el texto
 
 FONDO = (236, 236, 239)  # el mismo gris de papel que tenia la pagina
 BLANCO = (255, 255, 255)
@@ -134,6 +137,37 @@ def _recorte(archivo, ancho, alto, radio):
     return imagen
 
 
+def _marca_de_agua(archivo, lado):
+    """
+    El logo convertido en una silueta para el fondo, o None si no se puede leer.
+
+    No se pega el logo tal cual: casi todos vienen sobre un cuadro blanco, y
+    sobre la tarjeta oscura se veria un parche. Se usa solo su trazo como
+    mascara y se pinta en blanco tenue, con lo que cualquier logo queda bien.
+    """
+    try:
+        with archivo.open('rb') as datos:
+            imagen = Image.open(datos)
+            imagen.load()
+    except (OSError, ValueError):
+        return None
+
+    imagen = ImageOps.exif_transpose(imagen).convert('RGBA')
+    imagen = ImageOps.contain(imagen, (lado, lado), method=Image.LANCZOS)
+
+    alfa = imagen.getchannel('A')
+    if alfa.getextrema()[0] < 250:
+        # Con fondo transparente, el dibujo es lo que no es transparente.
+        trazo = alfa
+    else:
+        # Sin transparencia, el dibujo es lo que contrasta con el fondo: lo
+        # oscuro en un logo sobre blanco, lo claro en uno sobre negro.
+        gris = imagen.convert('L')
+        trazo = ImageOps.invert(gris) if ImageStat.Stat(gris).mean[0] > 127 else gris
+        trazo = ImageOps.autocontrast(trazo)
+    return trazo.point(lambda v: round(v * MARCA_OPACIDAD))
+
+
 def _mascara(ancho, alto, radio):
     mascara = Image.new('L', (ancho, alto), 0)
     ImageDraw.Draw(mascara).rounded_rectangle(
@@ -192,6 +226,19 @@ def dibujar(cliente):
            _acortar(lienzo, gym.nombre.upper(), fuente_gym, ancho - x - pad,
                     tracking_gym),
            fuente_gym, sobre_acento, grueso=1, tracking=tracking_gym, ancla='lm')
+
+    # --- El logo de fondo -------------------------------------------------
+    # Antes que todo lo demas del cuerpo, para que quede debajo del texto.
+    # Va del lado de los datos, centrado en el alto que queda bajo la franja.
+    if gym.logo:
+        marca = _marca_de_agua(gym.logo, _px(MARCA_MM))
+        if marca:
+            tarjeta.paste(
+                BLANCO,
+                (ancho - pad - marca.width,
+                 tira + (alto - tira - marca.height) // 2),
+                marca,
+            )
 
     # --- El cuerpo: retrato y datos ---------------------------------------
     arriba = tira + pad
