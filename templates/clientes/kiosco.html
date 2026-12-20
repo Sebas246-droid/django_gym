@@ -4,6 +4,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  {% comment %}
+  Diagnostico para una tablet que no responde: abrir el acceso con ?diag=1 y
+  se ve en pantalla el navegador, los errores de JavaScript y lo que pasa en
+  cada toque. Va primero y en ES5 a proposito: tiene que funcionar justo en el
+  navegador viejo donde lo demas falla.
+  {% endcomment %}
+  <script>
+    (function () {
+      if (location.search.indexOf('diag=1') === -1) { return; }
+      var lineas = [];
+      function anota(texto) {
+        lineas.push(texto);
+        if (lineas.length > 14) { lineas.shift(); }
+        var caja = document.getElementById('diag');
+        if (!caja && document.body) {
+          caja = document.createElement('pre');
+          caja.id = 'diag';
+          caja.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;' +
+            'margin:0;padding:10px;background:rgba(0,0,0,.85);color:#7CFC9A;' +
+            'font:12px/1.35 monospace;white-space:pre-wrap;border-radius:10px;' +
+            'pointer-events:none;max-height:45vh;overflow:hidden';
+          document.body.appendChild(caja);
+        }
+        if (caja) { caja.textContent = lineas.join('\n'); }
+      }
+      window.onerror = function (msg, src, linea, col) {
+        anota('ERROR: ' + msg + ' (linea ' + linea + ':' + col + ')');
+      };
+      window.addEventListener('unhandledrejection', function (e) {
+        anota('PROMESA: ' + (e.reason && e.reason.message || e.reason));
+      });
+      document.addEventListener('DOMContentLoaded', function () {
+        anota(navigator.userAgent);
+        anota('pantalla ' + innerWidth + 'x' + innerHeight +
+              ' standalone=' + (navigator.standalone ? 'si' : 'no'));
+      });
+      ['touchstart', 'click'].forEach(function (tipo) {
+        document.addEventListener(tipo, function (e) {
+          var el = e.target;
+          var boton = el.closest ? el.closest('button') : null;
+          setTimeout(function () {
+            var campo = document.getElementById('numero');
+            anota(tipo + ' en ' + (boton ? 'boton "' + boton.textContent.trim() + '"' : el.tagName) +
+                  ' -> numero="' + (campo ? campo.value : '?') + '"');
+          }, 50);
+        }, true);
+      });
+    })();
+  </script>
   <title>Acceso - {{ gym_actual.nombre }}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
