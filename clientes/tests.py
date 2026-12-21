@@ -1676,3 +1676,97 @@ class CorteConMembresiasTest(BaseGymTest):
     def test_se_llega_desde_clientes(self):
         respuesta = self.client.get(reverse('clientes:cliente_list'))
         self.assertContains(respuesta, reverse('ventas:venta_list'))
+
+
+class StaffTest(BaseGymTest):
+    """El staff checa en el acceso sin membresia y no cuenta como socio."""
+
+    def setUp(self):
+        super().setUp()
+        self.empleado = self.crear_cliente('Coach Rafa')
+        self.empleado.es_staff = True
+        self.empleado.save()
+
+    def checar(self, numero):
+        self.client.post(reverse('clientes:checkin'), {'numero_usuario': numero})
+        return self.client.get(reverse('clientes:checkin')).context['resultado']
+
+    def test_entra_sin_membresia_y_la_segunda_checada_es_salida(self):
+        primera = self.checar(self.empleado.numero_usuario)
+        self.assertEqual(primera['estado'], 'ok')
+        self.assertEqual(primera['titulo'], 'Bienvenido')
+        segunda = self.checar(self.empleado.numero_usuario)
+        self.assertEqual(segunda['titulo'], 'Hasta luego')
+        tipos = list(
+            self.empleado.asistencias.order_by('fecha_hora').values_list('tipo', flat=True)
+        )
+        self.assertEqual(tipos, [Asistencia.ENTRADA, Asistencia.SALIDA])
+
+    def test_no_le_ofrece_elegir_entrenamiento(self):
+        Entrenamiento.objects.create(gym=self.gym, nombre='Pierna')
+        self.client.post(
+            reverse('clientes:checkin'), {'numero_usuario': self.empleado.numero_usuario}
+        )
+        respuesta = self.client.get(reverse('clientes:checkin'))
+        self.assertIsNone(respuesta.context.get('entrenamientos'))
+
+    def test_no_cuenta_en_el_tablero(self):
+        socio = self.crear_cliente('Socio Real')
+        self.vender_membresia(socio, timezone.localdate())
+        self.checar(self.empleado.numero_usuario)
+        ctx = self.client.get(reverse('core:dashboard')).context
+        self.assertEqual(ctx['clientes_total'], 1)
+        self.assertEqual(ctx['sin_membresia'], 0)
+        self.assertEqual(ctx['asistencias_hoy'], 0)
+
+    def test_filtro_staff_y_fuera_de_sin_membresia(self):
+        url = reverse('clientes:cliente_list')
+        staff = self.client.get(url, {'estado': 'staff'}).context['clientes']
+        self.assertEqual(list(staff), [self.empleado])
+        sin = self.client.get(url, {'estado': 'sin_membresia'}).context['clientes']
+        self.assertNotIn(self.empleado, list(sin))
+
+    def test_se_marca_desde_la_ficha(self):
+        socio = self.crear_cliente('Nueva Coach')
+        self.client.post(reverse('clientes:cliente_update', args=[socio.pk]), {
+            'nombre': 'Nueva Coach',
+            'sucursal': self.sucursal.pk,
+            'nivel_actividad': '',
+            'es_staff': 'on',
+        })
+        socio.refresh_from_db()
+        self.assertTrue(socio.es_staff)
+
+    def test_reporte_de_horas(self):
+        ahora = timezone.now()
+        ayer = ahora - timedelta(days=1)
+        for tipo, hora in [
+            (Asistencia.ENTRADA, ayer.replace(hour=14, minute=0)),
+            (Asistencia.SALIDA, ayer.replace(hour=22, minute=30)),
+        ]:
+            Asistencia.objects.create(
+                gym=self.gym, sucursal=self.sucursal, cliente=self.empleado,
+                tipo=tipo, fecha_hora=hora,
+            )
+        respuesta = self.client.get(reverse('clientes:staff_asistencia'))
+        fila = respuesta.context['resumen'][0]
+        self.assertEqual(fila['horas'], '8 h 30 min')
+        self.assertEqual(fila['abiertas'], 0)
+        self.assertContains(respuesta, 'Coach Rafa')
+
+    def test_salida_olvidada_se_marca(self):
+        Asistencia.objects.create(
+            gym=self.gym, sucursal=self.sucursal, cliente=self.empleado,
+            tipo=Asistencia.ENTRADA, fecha_hora=timezone.now() - timedelta(days=2),
+        )
+        respuesta = self.client.get(reverse('clientes:staff_asistencia'))
+        self.assertEqual(respuesta.context['resumen'][0]['abiertas'], 1)
+        self.assertContains(respuesta, 'Sin salida')
+
+    def test_solo_el_administrador_ve_las_horas(self):
+        recepcion = User.objects.create_user(
+            username='caja', password='pass12345', gym=self.gym, sucursal=self.sucursal
+        )
+        self.client.force_login(recepcion)
+        respuesta = self.client.get(reverse('clientes:staff_asistencia'))
+        self.assertNotEqual(respuesta.status_code, 200)

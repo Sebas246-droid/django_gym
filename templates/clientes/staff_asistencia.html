@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% comment %}
+Horas del staff, armadas con sus checadas en el acceso. Arriba el total de cada
+quien, que es lo que se usa para pagar; abajo el detalle por dia.
+{% endcomment %}
+
+{% block title %}Asistencia del staff - GymPilot{% endblock %}
+{% block migas %}/ <span>Asistencia del staff</span>{% endblock %}
+{% block encabezado %}Asistencia del staff{% endblock %}
+
+{% block acciones_derecha %}
+  <form method="get" class="o-filtros">
+    <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
+    <input type="date" name="hasta" value="{{ hasta|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Hasta">
+    <button type="submit" class="btn">Ver</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+{% if not resumen %}
+  <div class="o-hoja">
+    <p>Todavia no hay nadie marcado como staff.</p>
+    <p class="texto-tenue">
+      Abre la ficha de la persona en Clientes, dale Editar datos y marca
+      <strong>Es staff</strong>. Desde ese momento checa en el Acceso con su
+      numero: la primera vez del dia es su entrada y la siguiente su salida.
+    </p>
+  </div>
+{% else %}
+  <p class="texto-tenue">
+    Del {{ desde|date:'d/m/Y' }} al {{ hasta|date:'d/m/Y' }}.
+  </p>
+
+  <div class="o-tabla-caja">
+    <table class="o-lista">
+      <thead>
+        <tr>
+          <th>Nombre</th><th>Numero</th><th class="num">Dias</th>
+          <th class="num">Horas</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in resumen %}
+          <tr>
+            <td>
+              <a href="{% url 'clientes:cliente_detail' r.persona.pk %}"
+                 class="enlace-detalle">{{ r.persona.nombre }}</a>
+            </td>
+            <td><span class="numero-socio">{{ r.persona.numero_usuario }}</span></td>
+            <td class="num">{{ r.dias }}</td>
+            <td class="num"><strong>{{ r.horas }}</strong></td>
+            <td>
+              {% if r.abiertas %}
+                <span class="pill pill-aviso">{{ r.abiertas }} sin salida</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% for r in resumen %}
+    {% if r.filas %}
+      <div class="o-tabla-caja">
+        <table class="o-lista">
+          <thead>
+            <tr>
+              <th>{{ r.persona.nombre }}</th><th>Entrada</th><th>Salida</th>
+              <th class="num">Horas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in r.filas %}
+              <tr>
+                <td class="texto-tenue">{{ f.dia|date:'D d/m' }}</td>
+                <td>{% if f.entrada %}{{ f.entrada.fecha_hora|time:'H:i' }}{% else %}-{% endif %}</td>
+                <td>
+                  {% if f.salida %}
+                    {{ f.salida.fecha_hora|time:'H:i' }}
+                  {% elif f.dia == hoy %}
+                    <span class="pill pill-ok">Dentro</span>
+                  {% else %}
+                    <span class="pill pill-aviso">Sin salida</span>
+                  {% endif %}
+                </td>
+                <td class="num">{{ f.horas|default:'-' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  {% endfor %}
+{% endif %}
+{% endblock %}

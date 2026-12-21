@@ -21,6 +21,12 @@ urlpatterns = [
         name='cliente_credencial_imagen',
     ),
 
+    path(
+        'staff/asistencia/',
+        views.StaffAsistenciaView.as_view(),
+        name='staff_asistencia',
+    ),
+
     path('membresias/', views.MembresiaListView.as_view(), name='membresia_list'),
     path(
         'membresias/nueva/', views.MembresiaCreateView.as_view(), name='membresia_create'

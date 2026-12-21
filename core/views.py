@@ -125,13 +125,17 @@ class DashboardView(GymRequiredMixin, TemplateView):
         # Se corta por la sede del socio, no por donde compro: es "cuanta de MI
         # gente esta al corriente", y alguien de Centro que renovo de paso en
         # Norte sigue siendo cartera de Centro.
-        clientes = self._de_la_sede(Cliente.objects.filter(gym=gym, activo=True))
+        # El staff no es cartera: no paga y no tiene que renovar.
+        clientes = self._de_la_sede(
+            Cliente.objects.filter(gym=gym, activo=True, es_staff=False)
+        )
         total = clientes.count()
 
         # Una cancelada conserva fechas que abarcan hoy: sin excluirla, la
         # cartera se veria mas sana de lo que esta.
         vigentes_qs = self._de_la_sede(
-            ClienteMembresia.vigentes_en(hoy).filter(gym=gym), 'cliente__sucursal'
+            ClienteMembresia.vigentes_en(hoy).filter(gym=gym, cliente__es_staff=False),
+            'cliente__sucursal',
         )
         vigentes = vigentes_qs.values('cliente_id').distinct().count()
 
@@ -207,8 +211,11 @@ class DashboardView(GymRequiredMixin, TemplateView):
         ctx['sin_membresia'] = total - vigentes
 
         # --- 4) Entradas ----------------------------------------------------
+        # Las checadas del staff son horas de trabajo, no visitas de socios.
         entradas = self._de_la_sede(
-            Asistencia.objects.filter(gym=gym, tipo=Asistencia.ENTRADA)
+            Asistencia.objects.filter(
+                gym=gym, tipo=Asistencia.ENTRADA, cliente__es_staff=False
+            )
         )
         conteos = [entradas.filter(fecha_hora__date=dia).count() for dia in dias]
         techo = max(conteos + [1])
@@ -228,7 +235,9 @@ class DashboardView(GymRequiredMixin, TemplateView):
 
         # Quien sigue dentro: su ultimo movimiento de hoy fue una entrada
         movimientos = self._de_la_sede(
-            Asistencia.objects.filter(gym=gym, fecha_hora__date=hoy)
+            Asistencia.objects.filter(
+                gym=gym, fecha_hora__date=hoy, cliente__es_staff=False
+            )
         ).order_by('fecha_hora')
         ultimo_por_cliente = {}
         for mov in movimientos:

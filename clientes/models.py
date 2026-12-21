@@ -83,6 +83,16 @@ class Cliente(GymModel):
     foto = models.ImageField(upload_to='clientes/', blank=True, null=True)
     nombre_contacto_emergencia = models.CharField(max_length=150, blank=True)
     telefono_contacto_emergencia = models.CharField(max_length=30, blank=True)
+    # Quien trabaja en el gimnasio. Checa en el mismo acceso que los socios,
+    # con su numero, credencial o rostro, pero no necesita membresia y no
+    # cuenta en la cartera: si contara, el tablero diria que hay mas socios
+    # de los que pagan y el staff saldria como "sin membresia".
+    es_staff = models.BooleanField(
+        'Es staff',
+        default=False,
+        help_text='Trabaja en el gimnasio: entra sin membresia y su asistencia '
+        'cuenta como horas de trabajo.',
+    )
 
     class Meta:
         ordering = ['nombre']
@@ -597,3 +607,26 @@ class Asistencia(GymModel):
 
     def __str__(self):
         return f'{self.cliente} - {self.get_tipo_display()}'
+
+
+def jornadas(asistencias):
+    """
+    Junta las checadas de una persona en un dia en pares de entrada y salida.
+
+    Recibe las asistencias ordenadas por hora. Una entrada sin su salida queda
+    abierta (salida None): es quien olvido checar al irse, o quien sigue
+    dentro. Una salida sin entrada antes se muestra sola, con entrada None.
+    """
+    pares = []
+    abierta = None
+    for a in asistencias:
+        if a.tipo == Asistencia.ENTRADA:
+            if abierta is not None:
+                pares.append((abierta, None))
+            abierta = a
+        else:
+            pares.append((abierta, a))
+            abierta = None
+    if abierta is not None:
+        pares.append((abierta, None))
+    return pares

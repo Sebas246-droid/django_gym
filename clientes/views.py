@@ -1,6 +1,6 @@
 import base64
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.core.files.base import ContentFile
@@ -33,8 +33,15 @@ from clientes.models import (
     Huella,
     Membresia,
     Rostro,
+    jornadas,
 )
-from core.mixins import GymFormMixin, GymQuerysetMixin, GymRequiredMixin, SoftDeleteView
+from core.mixins import (
+    AdminRequiredMixin,
+    GymFormMixin,
+    GymQuerysetMixin,
+    GymRequiredMixin,
+    SoftDeleteView,
+)
 from entrenamiento.models import Entrenamiento
 
 
@@ -54,6 +61,7 @@ class ClienteListView(GymQuerysetMixin, ListView):
         ('vencida', 'Vencida'),
         ('por_vencer', 'Por vencer'),
         ('al_corriente', 'Al corriente'),
+        ('staff', 'Staff'),
     ]
     #: Se toma del modelo para que el corte sea el mismo que el del tablero.
     DIAS_POR_VENCER = ClienteMembresia.DIAS_AVISO
@@ -74,6 +82,10 @@ class ClienteListView(GymQuerysetMixin, ListView):
         estado = self.request.GET.get('estado')
         if estado not in dict(self.ESTADOS):
             return qs
+        if estado == 'staff':
+            return qs.filter(es_staff=True)
+        # Los cortes de membresia son de socios: el staff no compra.
+        qs = qs.filter(es_staff=False)
 
         hoy = timezone.localdate()
         vigentes = ClienteMembresia.vigentes_en(hoy).filter(gym=self.gym)
@@ -410,6 +422,94 @@ class AbonoCreateView(GymFormMixin, CreateView):
 # --- Asistencias ----------------------------------------------------------
 
 
+class StaffAsistenciaView(AdminRequiredMixin, GymRequiredMixin, TemplateView):
+    """
+    Horas del staff por dia, sacadas de sus checadas en el acceso.
+
+    Se abre en la semana que corre porque es lo que se revisa para pagar; con
+    las fechas se ve cualquier otro periodo, como una quincena.
+    """
+
+    template_name = 'clientes/staff_asistencia.html'
+    extra_context = {'menu': 'asistencia_staff'}
+    #: Un rango mas largo que esto no se lee en una pantalla.
+    MAX_DIAS = 62
+
+    def _fecha(self, nombre, defecto):
+        try:
+            return date.fromisoformat(self.request.GET.get(nombre, ''))
+        except ValueError:
+            return defecto
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        hoy = timezone.localdate()
+        hasta = min(self._fecha('hasta', hoy), hoy)
+        desde = self._fecha('desde', hasta - timedelta(days=6))
+        desde = max(min(desde, hasta), hasta - timedelta(days=self.MAX_DIAS))
+
+        staff = list(
+            Cliente.objects.filter(gym=self.gym, activo=True, es_staff=True)
+        )
+        checadas = (
+            Asistencia.objects.filter(
+                gym=self.gym,
+                cliente__in=staff,
+                fecha_hora__date__gte=desde,
+                fecha_hora__date__lte=hasta,
+            )
+            .order_by('fecha_hora')
+        )
+        por_persona_dia = {}
+        for a in checadas:
+            dia = timezone.localtime(a.fecha_hora).date()
+            por_persona_dia.setdefault((a.cliente_id, dia), []).append(a)
+
+        resumen = []
+        for persona in staff:
+            filas, segundos, abiertas = [], 0, 0
+            dias = sorted(
+                dia for (pk, dia) in por_persona_dia if pk == persona.pk
+            )
+            for dia in dias:
+                for entrada, salida in jornadas(por_persona_dia[(persona.pk, dia)]):
+                    duracion = None
+                    if entrada and salida:
+                        duracion = salida.fecha_hora - entrada.fecha_hora
+                        segundos += duracion.total_seconds()
+                    elif dia != hoy:
+                        # Hoy sin salida es que sigue trabajando, no un olvido.
+                        abiertas += 1
+                    filas.append({
+                        'dia': dia,
+                        'entrada': entrada,
+                        'salida': salida,
+                        'horas': self._horas(duracion.total_seconds()) if duracion else None,
+                    })
+            resumen.append({
+                'persona': persona,
+                'filas': filas,
+                'dias': len(dias),
+                'horas': self._horas(segundos),
+                'abiertas': abiertas,
+            })
+
+        ctx.update({
+            'desde': desde,
+            'hasta': hasta,
+            'hoy': hoy,
+            'resumen': resumen,
+        })
+        return ctx
+
+    @staticmethod
+    def _horas(segundos):
+        """8 h 05 min se lee mejor que 8.08 horas al momento de pagar."""
+        minutos = int(segundos // 60)
+        return f'{minutos // 60} h {minutos % 60:02d} min'
+
+
+
 class AsistenciaListView(GymQuerysetMixin, ListView):
     model = Asistencia
     template_name = 'clientes/asistencia_list.html'
@@ -462,7 +562,11 @@ class CheckinView(GymRequiredMixin, TemplateView):
 
         # Segundo paso: solo se ofrece a quien acaba de pasar y aun no eligio.
         resultado = ctx['resultado'] or {}
-        if resultado.get('asistencia_id') and resultado.get('estado') in ('ok', 'aviso'):
+        if (
+            resultado.get('asistencia_id')
+            and resultado.get('estado') in ('ok', 'aviso')
+            and not resultado.get('staff')
+        ):
             ctx['entrenamientos'] = Entrenamiento.objects.filter(
                 gym=self.gym, activo=True
             )
@@ -528,6 +632,9 @@ class CheckinView(GymRequiredMixin, TemplateView):
         tambien el acceso por huella, y las dos formas de identificarse tienen
         que dar exactamente el mismo veredicto.
         """
+        if cliente.es_staff:
+            return self._veredicto_staff(cliente)
+
         asistencia = self._registrar(cliente, tipo, entrenamiento_id)
         vigente = cliente.membresia_vigente
         base = {
@@ -571,6 +678,45 @@ class CheckinView(GymRequiredMixin, TemplateView):
             'titulo': 'Membresia vencida',
             'mensaje': mensaje,
             'detalle': 'Pasa a recepcion para renovar.',
+        }
+
+    def _veredicto_staff(self, cliente):
+        """
+        El staff siempre pasa, y la misma checada sirve para llegar y para
+        irse: si su ultima de hoy fue una entrada, esta es la salida. Asi no
+        hay que elegir nada en la pantalla y el reporte de horas sale solo.
+        """
+        ultima = (
+            cliente.asistencias.filter(fecha_hora__date=timezone.localdate())
+            .order_by('-fecha_hora')
+            .first()
+        )
+        tipo = (
+            Asistencia.SALIDA
+            if ultima and ultima.tipo == Asistencia.ENTRADA
+            else Asistencia.ENTRADA
+        )
+        asistencia = self._registrar(cliente, tipo, None)
+        hora = timezone.localtime(asistencia.fecha_hora).strftime('%H:%M')
+        llega = tipo == Asistencia.ENTRADA
+        return {
+            'estado': 'ok',
+            'staff': True,
+            'cliente_id': cliente.pk,
+            'asistencia_id': asistencia.pk,
+            'nombre': cliente.nombre,
+            'numero': cliente.numero_usuario,
+            'foto': cliente.foto.url if cliente.foto else '',
+            'inicial': cliente.nombre[:1].upper(),
+            'tipo': asistencia.get_tipo_display(),
+            'hora': hora,
+            'titulo': 'Bienvenido' if llega else 'Hasta luego',
+            'mensaje': f'Staff. {"Entrada" if llega else "Salida"} registrada a las {hora}.',
+            'detalle': (
+                'Al irte vuelve a checar para registrar tu salida.'
+                if llega
+                else 'Buen descanso.'
+            ),
         }
 
     def _registrar(self, cliente, tipo, entrenamiento_id):

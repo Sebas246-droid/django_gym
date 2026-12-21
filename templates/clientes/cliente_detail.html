@@ -35,7 +35,9 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
 {% block acciones_derecha %}
   <span class="numero-socio" style="font-size:15px">{{ cliente.numero_usuario }}</span>
   {% with vigente=cliente.membresia_vigente %}
-    {% if not vigente %}
+    {% if cliente.es_staff %}
+      <span class="pill pill-gris">Staff</span>
+    {% elif not vigente %}
       <span class="pill pill-alerta">Sin membresia</span>
     {% elif cliente.dias_restantes <= 7 %}
       <span class="pill pill-aviso">Vence en {{ cliente.dias_restantes }} d</span>

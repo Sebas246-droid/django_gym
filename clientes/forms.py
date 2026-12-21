@@ -70,6 +70,7 @@ class ClienteForm(GymModelForm):
             'foto',
             'nombre_contacto_emergencia',
             'telefono_contacto_emergencia',
+            'es_staff',
         ]
         widgets = {'fecha_nacimiento': FechaInput()}
         labels = {'numero_usuario': 'Numero de socio'}

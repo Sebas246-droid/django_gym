@@ -50,7 +50,9 @@
           <td class="texto-tenue">{{ cliente.sucursal }}</td>
           <td>
             {% with vigente=cliente.membresia_vigente %}
-              {% if not vigente %}
+              {% if cliente.es_staff %}
+                <span class="pill pill-gris">Staff</span>
+              {% elif not vigente %}
                 <span class="pill pill-alerta">Sin membresia</span>
               {% elif cliente.dias_restantes <= dias_por_vencer %}
                 <span class="pill pill-aviso">
@@ -68,8 +70,10 @@
           que se puede hacer clic si nada lo dice.
           {% endcomment %}
           <td class="acciones">
-            <a href="{% url 'clientes:clientemembresia_create' %}?cliente={{ cliente.pk }}"
-               class="btn btn-mini">{% if cliente.esta_al_corriente %}Renovar{% else %}Vender{% endif %}</a>
+            {% if not cliente.es_staff %}
+              <a href="{% url 'clientes:clientemembresia_create' %}?cliente={{ cliente.pk }}"
+                 class="btn btn-mini">{% if cliente.esta_al_corriente %}Renovar{% else %}Vender{% endif %}</a>
+            {% endif %}
             <a href="{% url 'clientes:cliente_detail' cliente.pk %}"
                class="btn-enlace enlace-ficha">Ficha &rsaquo;</a>
           </td>

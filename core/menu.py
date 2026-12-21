@@ -38,6 +38,8 @@ AJUSTES = [
      'url': 'entrenamiento:list'},
     {'clave': 'staff', 'texto': 'Staff', 'icono': 'staff',
      'url': 'accounts:usuario_list', 'solo_admin': True},
+    {'clave': 'asistencia_staff', 'texto': 'Asistencia del staff', 'icono': 'acceso',
+     'url': 'clientes:staff_asistencia', 'solo_admin': True},
     {'clave': 'sucursales', 'texto': 'Sucursales', 'icono': 'sucursales',
      'url': 'core:sucursal_list', 'solo_admin': True},
     {'clave': 'sitio', 'texto': 'Sitio web', 'icono': 'sitio',
