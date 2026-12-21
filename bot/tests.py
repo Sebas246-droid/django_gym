@@ -283,36 +283,26 @@ class PanelTest(BaseBotTest):
         r = self.client.post(reverse('bot:codigo_vinculacion', args=[ajeno.pk]))
         self.assertEqual(r.status_code, 404)
 
-    def test_la_ficha_captura_lo_que_necesita_la_calculadora(self):
-        r = self.client.post(
-            reverse('clientes:cliente_update', args=[self.cliente.pk]),
-            {
-                'nombre': 'Ana Torres', 'sucursal': self.sucursal.pk,
-                'sexo': 'F', 'fecha_nacimiento': '1996-01-01',
-                'estatura_cm': '165', 'nivel_actividad': 'moderado',
-                'peso_kg': '70.5',
-            },
-        )
-        self.assertEqual(r.status_code, 302)
+    def test_la_ficha_ya_no_pide_los_datos_de_la_calculadora(self):
+        """Los pregunta el bot; en recepcion solo estorbaban."""
+        html = self.client.get(
+            reverse('clientes:cliente_update', args=[self.cliente.pk])
+        ).content.decode()
+        for campo in ('fecha_nacimiento', 'estatura_cm', 'nivel_actividad', 'peso_kg'):
+            with self.subTest(campo=campo):
+                self.assertNotIn(f'name="{campo}"', html)
 
+    def test_editar_la_ficha_no_borra_lo_que_contesto_en_el_bot(self):
+        self.cliente.estatura_cm = 165
+        self.cliente.nivel_actividad = 'moderado'
+        self.cliente.save()
+        self.client.post(
+            reverse('clientes:cliente_update', args=[self.cliente.pk]),
+            {'nombre': 'Ana Torres', 'sucursal': self.sucursal.pk},
+        )
         self.cliente.refresh_from_db()
         self.assertEqual(self.cliente.estatura_cm, 165)
         self.assertEqual(self.cliente.nivel_actividad, 'moderado')
-        self.assertEqual(
-            float(MedidaCorporal.objects.get(cliente=self.cliente).peso_kg), 70.5
-        )
-
-    def test_reeditar_la_ficha_no_llena_el_historico(self):
-        datos = {
-            'nombre': 'Ana Torres', 'sucursal': self.sucursal.pk, 'peso_kg': '70',
-        }
-        url = reverse('clientes:cliente_update', args=[self.cliente.pk])
-        self.client.post(url, datos)
-        self.client.post(url, {**datos, 'peso_kg': '71'})
-
-        medidas = MedidaCorporal.objects.filter(cliente=self.cliente)
-        self.assertEqual(medidas.count(), 1)
-        self.assertEqual(float(medidas.first().peso_kg), 71.0)
 
     def test_la_configuracion_carga(self):
         r = self.client.get(reverse('bot:configuracion'))

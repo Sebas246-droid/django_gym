@@ -83,6 +83,13 @@ class Cliente(GymModel):
     foto = models.ImageField(upload_to='clientes/', blank=True, null=True)
     nombre_contacto_emergencia = models.CharField(max_length=150, blank=True)
     telefono_contacto_emergencia = models.CharField(max_length=30, blank=True)
+    # Un menor no puede firmar por si mismo la carta responsiva: la firma su
+    # padre, madre o tutor, y el texto lo dice asi.
+    es_menor = models.BooleanField(
+        'Es menor de edad',
+        default=False,
+        help_text='El reglamento lo firma su padre, madre o tutor.',
+    )
     # Quien trabaja en el gimnasio. Checa en el mismo acceso que los socios,
     # con su numero, credencial o rostro, pero no necesita membresia y no
     # cuenta en la cartera: si contara, el tablero diria que hay mas socios
@@ -321,6 +328,8 @@ class FirmaReglamento(GymModel):
         help_text='El trazo que el socio hizo en la pantalla.',
     )
     texto = models.TextField(help_text='El reglamento tal como se le enseno.')
+    # Solo en un menor: quien firmo por el. El trazo de `firma` es el suyo.
+    tutor = models.CharField('Padre, madre o tutor', max_length=150, blank=True)
     aceptado_en = models.DateTimeField(default=timezone.now)
     usuario = models.ForeignKey(
         'accounts.User',

@@ -78,21 +78,9 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
     <table class="o-lista o-datos">
       <tbody>
         <tr><th>Sexo</th><td>{{ cliente.get_sexo_display|default:'-' }}</td></tr>
-        <tr><th>Nacimiento</th><td>{{ cliente.fecha_nacimiento|date:'d/m/Y'|default:'-' }}</td></tr>
-        <tr>
-          <th>Estatura</th>
-          <td>{% if cliente.estatura_cm %}{{ cliente.estatura_cm }} cm{% else %}-{% endif %}</td>
-        </tr>
-        <tr>
-          <th>Peso</th>
-          <td>
-            {% if ultimo_peso %}
-              {{ ultimo_peso.peso_kg }} kg
-              <span class="texto-tenue">al {{ ultimo_peso.fecha|date:'d/m/Y' }}</span>
-            {% else %}-{% endif %}
-          </td>
-        </tr>
-        <tr><th>Actividad</th><td>{{ cliente.get_nivel_actividad_display|default:'-' }}</td></tr>
+        {% if cliente.es_menor %}
+          <tr><th>Edad</th><td><span class="pill pill-aviso">Menor de edad</span></td></tr>
+        {% endif %}
         <tr><th>Sucursal</th><td>{{ cliente.sucursal }}</td></tr>
       </tbody>
     </table>
@@ -107,7 +95,8 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
     {% with firma=cliente.firma_reglamento_o_nada %}
     {% if firma %}
       <p class="texto-tenue mt0" style="font-size:12px">
-        Firmado el {{ firma.aceptado_en|date:"d/m/Y H:i" }}.
+        Firmado el {{ firma.aceptado_en|date:"d/m/Y H:i" }}{% if firma.tutor %}
+        por {{ firma.tutor }}, su padre, madre o tutor{% endif %}.
       </p>
       <img src="{{ firma.firma.url }}" alt="Firma de {{ cliente.nombre }}"
            style="display:block;max-width:280px;width:100%;border:1px solid var(--borde);border-radius:var(--r);background:#fff">

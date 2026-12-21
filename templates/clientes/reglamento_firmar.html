@@ -23,8 +23,21 @@
     <h2>Lo que acepta {{ cliente.nombre }}</h2>
     <pre class="aviso-legal">{{ texto }}</pre>
 
-    <h3>Su firma</h3>
-    <p class="texto-tenue mt0">Que firme con el dedo en la pantalla.</p>
+    {% if cliente.es_menor %}
+      <h3>Firma su padre, madre o tutor</h3>
+      <p class="texto-tenue mt0">
+        {{ cliente.nombre }} es menor de edad: no puede firmar por si mismo.
+      </p>
+      <p>
+        <label for="tutor">Nombre completo de quien firma</label>
+        <input type="text" id="tutor" name="tutor" maxlength="150" required
+               placeholder="Nombre y apellidos">
+      </p>
+      <p class="texto-tenue mt0">Que firme con el dedo en la pantalla.</p>
+    {% else %}
+      <h3>Su firma</h3>
+      <p class="texto-tenue mt0">Que firme con el dedo en la pantalla.</p>
+    {% endif %}
     <canvas id="firma" class="tabla-firma" width="560" height="180"></canvas>
 
     <div class="o-form-acciones">

@@ -137,7 +137,6 @@ class ClienteDetailView(GymQuerysetMixin, DetailView):
         ctx['adeudo'] = sum(cm.saldo for cm in ctx['membresias'] if cm.debe)
         ctx['asistencias'] = self.object.asistencias.select_related('entrenamiento')[:20]
         # El historico esta ordenado del mas reciente al mas viejo.
-        ctx['ultimo_peso'] = self.object.medidas.first()
         ctx['dedos'] = Huella.DEDOS
         return ctx
 
@@ -818,12 +817,20 @@ class ReglamentoFirmarView(GymRequiredMixin, DetailView):
             messages.error(request, 'Falta la firma del socio.')
             return redirect('clientes:reglamento_firmar', pk=pk)
 
+        tutor = ' '.join(request.POST.get('tutor', '').split())[:150]
+        if cliente.es_menor and not tutor:
+            messages.error(
+                request, 'Es menor de edad: escribe el nombre de quien firma por el.'
+            )
+            return redirect('clientes:reglamento_firmar', pk=pk)
+
         FirmaReglamento.objects.update_or_create(
             cliente=cliente,
             defaults={
                 'gym': self.gym,
                 'firma': archivo,
-                'texto': reglamento.texto(cliente),
+                'texto': reglamento.texto(cliente, tutor),
+                'tutor': tutor if cliente.es_menor else '',
                 'aceptado_en': timezone.now(),
                 'usuario': request.user,
             },

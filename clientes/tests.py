@@ -874,36 +874,6 @@ class CamposDeFechaTest(BaseGymTest):
     def campo(self, html, nombre):
         return re.search(rf'<input[^>]*name="{nombre}"[^>]*>', html).group(0)
 
-    def test_el_nacimiento_llega_al_navegador(self):
-        cliente = self.crear_cliente('Con fecha')
-        Cliente.objects.filter(pk=cliente.pk).update(fecha_nacimiento=date(1990, 5, 14))
-
-        html = self.client.get(
-            reverse('clientes:cliente_update', args=[cliente.pk])
-        ).content.decode()
-
-        self.assertIn('value="1990-05-14"', self.campo(html, 'fecha_nacimiento'))
-
-    def test_editar_no_borra_el_nacimiento(self):
-        cliente = self.crear_cliente('No se borra')
-        Cliente.objects.filter(pk=cliente.pk).update(fecha_nacimiento=date(1990, 5, 14))
-
-        html = self.client.get(
-            reverse('clientes:cliente_update', args=[cliente.pk])
-        ).content.decode()
-        valor = re.search(r'value="([\d-]+)"', self.campo(html, 'fecha_nacimiento'))
-        # Se reenvia tal cual lo mandaria el navegador con ese valor.
-        self.client.post(
-            reverse('clientes:cliente_update', args=[cliente.pk]),
-            {
-                'nombre': cliente.nombre, 'sucursal': self.sucursal.pk,
-                'fecha_nacimiento': valor.group(1),
-            },
-        )
-
-        cliente.refresh_from_db()
-        self.assertEqual(cliente.fecha_nacimiento, date(1990, 5, 14))
-
     def test_el_inicio_propuesto_llega_al_navegador(self):
         cliente = self.crear_cliente('Renueva')
         vigente = self.vender_membresia(
@@ -1798,3 +1768,61 @@ class CorteExcelTest(BaseGymTest):
     def test_la_pantalla_ofrece_descargarlo(self):
         respuesta = self.client.get(reverse('ventas:venta_list'))
         self.assertContains(respuesta, reverse('ventas:corte_excel'))
+
+
+class MenorDeEdadTest(BaseGymTest):
+    """Un menor no firma solo: firma su padre, madre o tutor."""
+
+    FIRMA = (
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4'
+        '2mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        ajuste = override_settings(MEDIA_ROOT=self.media)
+        ajuste.enable()
+        self.addCleanup(ajuste.disable)
+        self.menor = self.crear_cliente('Diego Ruiz')
+        self.menor.es_menor = True
+        self.menor.save()
+
+    def url(self):
+        return reverse('clientes:reglamento_firmar', args=[self.menor.pk])
+
+    def test_la_pantalla_pide_al_tutor(self):
+        respuesta = self.client.get(self.url())
+        self.assertContains(respuesta, 'Firma su padre, madre o tutor')
+        self.assertContains(respuesta, 'name="tutor"')
+        self.assertContains(respuesta, 'tutor de Diego Ruiz')
+
+    def test_sin_nombre_del_tutor_no_se_guarda(self):
+        self.client.post(self.url(), {'firma': self.FIRMA})
+        self.assertFalse(FirmaReglamento.objects.exists())
+
+    def test_firma_el_tutor_y_el_texto_lo_dice(self):
+        self.client.post(self.url(), {'firma': self.FIRMA, 'tutor': 'Laura  Ruiz'})
+        firma = FirmaReglamento.objects.get(cliente=self.menor)
+        self.assertEqual(firma.tutor, 'Laura Ruiz')
+        self.assertIn('Yo, Laura Ruiz, padre, madre o tutor de Diego Ruiz', firma.texto)
+        ficha = self.client.get(reverse('clientes:cliente_detail', args=[self.menor.pk]))
+        self.assertContains(ficha, 'por Laura Ruiz')
+        self.assertContains(ficha, 'Menor de edad')
+
+    def test_un_adulto_firma_por_si_mismo(self):
+        adulto = self.crear_cliente('Mario Paz')
+        self.client.post(
+            reverse('clientes:reglamento_firmar', args=[adulto.pk]),
+            {'firma': self.FIRMA, 'tutor': 'Alguien'},
+        )
+        firma = FirmaReglamento.objects.get(cliente=adulto)
+        self.assertEqual(firma.tutor, '')
+        self.assertTrue(firma.texto.startswith('Yo, Mario Paz,'))
+
+    def test_se_marca_en_el_alta(self):
+        self.client.post(reverse('clientes:cliente_create'), {
+            'nombre': 'Sofi Lara', 'sucursal': self.sucursal.pk, 'es_menor': 'on',
+        })
+        self.assertTrue(Cliente.objects.get(nombre='Sofi Lara').es_menor)

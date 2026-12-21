@@ -10,8 +10,20 @@ hay que poder probar es que firmo esto y no otra cosa.
 
 #: Cada parrafo en una sola linea: la pantalla lo pinta tal cual, con sus
 #: saltos, y los cortes del codigo saldrian como cortes de verdad.
+#: Como empieza cuando firma el propio socio.
+ENTRADA_SOCIO = 'Yo, {nombre}, al inscribirme en {gym}, declaro y acepto lo siguiente:'
+
+#: Como empieza cuando es menor: firma su padre, madre o tutor por el, y en
+#: los puntos que siguen "yo" y "mi" se leen como el menor.
+ENTRADA_MENOR = (
+    'Yo, {tutor}, padre, madre o tutor de {nombre}, quien es menor de edad, lo'
+    ' inscribo en {gym} y en su nombre declaro y acepto lo siguiente. Ademas me'
+    ' hago responsable de su conducta y de su cuidado dentro de las'
+    ' instalaciones.'
+)
+
 REGLAMENTO = (
-    'Yo, {nombre}, al inscribirme en {gym}, declaro y acepto lo siguiente:'
+    '{entrada}'
     '\n\n'
     '1. Salud. Estoy en condiciones fisicas y de salud para hacer ejercicio. No'
     ' tengo ninguna enfermedad o lesion que me lo impida, o ya lo consulte con mi'
@@ -45,6 +57,16 @@ REGLAMENTO = (
 )
 
 
-def texto(cliente):
-    """El reglamento con el nombre del socio y de su gimnasio ya puestos."""
-    return REGLAMENTO.format(nombre=cliente.nombre, gym=cliente.gym.nombre)
+def texto(cliente, tutor=''):
+    """
+    El reglamento con los nombres ya puestos. En un menor la entrada habla del
+    tutor; sin su nombre todavia, sale un hueco para que se vea que falta.
+    """
+    gym = cliente.gym.nombre
+    if cliente.es_menor:
+        entrada = ENTRADA_MENOR.format(
+            tutor=tutor or '________________', nombre=cliente.nombre, gym=gym
+        )
+    else:
+        entrada = ENTRADA_SOCIO.format(nombre=cliente.nombre, gym=gym)
+    return REGLAMENTO.format(entrada=entrada, gym=gym)

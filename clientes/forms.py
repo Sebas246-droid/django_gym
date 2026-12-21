@@ -5,7 +5,6 @@ from django import forms
 from django.utils import timezone
 
 from clientes.models import (
-    NIVELES_ACTIVIDAD,
     Abono,
     Asistencia,
     Cliente,
@@ -40,20 +39,10 @@ def teclado_numerico(campo):
 
 class ClienteForm(GymModelForm):
     """
-    La ficha guarda tambien lo que necesita la calculadora de calorias. Sexo,
-    nacimiento, estatura y actividad casi no cambian: capturarlos aqui hace que
-    despues el bot solo tenga que preguntar el peso.
+    Solo lo que recepcion necesita para inscribir y ubicar al socio. La
+    estatura, el nacimiento y la actividad los pregunta el bot cuando el socio
+    pide su calculo de calorias, asi que ya no se capturan aqui.
     """
-
-    peso_kg = forms.DecimalField(
-        max_digits=5,
-        decimal_places=1,
-        required=False,
-        min_value=25,
-        max_value=300,
-        label='Peso de hoy (kg)',
-        help_text='Se guarda como historico. Puedes dejarlo vacio.',
-    )
 
     class Meta:
         model = Cliente
@@ -64,15 +53,12 @@ class ClienteForm(GymModelForm):
             'telefono',
             'correo',
             'sexo',
-            'fecha_nacimiento',
-            'estatura_cm',
-            'nivel_actividad',
+            'es_menor',
             'foto',
             'nombre_contacto_emergencia',
             'telefono_contacto_emergencia',
             'es_staff',
         ]
-        widgets = {'fecha_nacimiento': FechaInput()}
         labels = {'numero_usuario': 'Numero de socio'}
         help_texts = {
             'numero_usuario': (
@@ -83,47 +69,21 @@ class ClienteForm(GymModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Es un campo con choices, no una relacion: la opcion vacia se cambia
-        # reescribiendo la lista, no con empty_label.
-        self.fields['nivel_actividad'].choices = [
-            ('', 'Sin especificar'), *NIVELES_ACTIVIDAD
-        ]
+        teclado_numerico(self.fields['telefono'])
+        teclado_numerico(self.fields['telefono_contacto_emergencia'])
         # Bloqueado: se ve, pero no se edita. Un campo deshabilitado ademas
         # ignora lo que llegue en el POST, asi que tampoco se cambia a mano
         # armando la peticion. Cambiarlo tumbaria la credencial ya entregada.
-        teclado_numerico(self.fields['telefono'])
-        teclado_numerico(self.fields['telefono_contacto_emergencia'])
         numero = self.fields['numero_usuario']
         numero.disabled = True
         if not self.instance.pk:
             numero.widget.attrs['placeholder'] = 'Se asigna al guardar'
-        if self.instance.pk:
-            ultimo = self.instance.medidas.first()
-            if ultimo:
-                self.fields['peso_kg'].initial = ultimo.peso_kg
 
     def clean_telefono(self):
         return solo_digitos(self.cleaned_data.get('telefono'))
 
     def clean_telefono_contacto_emergencia(self):
         return solo_digitos(self.cleaned_data.get('telefono_contacto_emergencia'))
-
-    def save(self, commit=True):
-        cliente = super().save(commit=commit)
-        peso = self.cleaned_data.get('peso_kg')
-        if commit and peso:
-            self._registrar_peso(cliente, peso)
-        return cliente
-
-    def _registrar_peso(self, cliente, peso):
-        """Un registro por dia: reeditar la ficha no llena el historico."""
-        from bot.models import MedidaCorporal
-
-        MedidaCorporal.objects.update_or_create(
-            cliente=cliente,
-            fecha=timezone.localdate(),
-            defaults={'peso_kg': peso},
-        )
 
 
 class MembresiaForm(GymModelForm):
