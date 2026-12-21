@@ -45,6 +45,13 @@
             <a href="{% url 'clientes:cliente_detail' cliente.pk %}" class="enlace-detalle">
               {{ cliente.nombre }}
             </a>
+            {% with faltan=cliente.faltantes %}
+              {% if faltan %}
+                <div class="pills-fila" title="Completa su ficha">
+                  {% for f in faltan %}<span class="pill pill-mini {% if f == 'Sin firma' %}pill-aviso{% else %}pill-gris{% endif %}">{{ f }}</span>{% endfor %}
+                </div>
+              {% endif %}
+            {% endwith %}
           </td>
           <td>{{ cliente.telefono|default:'-' }}</td>
           <td class="texto-tenue">{{ cliente.sucursal }}</td>
@@ -62,6 +69,11 @@
                 <span class="pill pill-ok">Vigente al {{ vigente.fin|date:'d/m/Y' }}</span>
               {% endif %}
             {% endwith %}
+            {% if cliente.adeudo %}
+              <div class="pills-fila">
+                <span class="pill pill-mini pill-alerta">Debe ${{ cliente.adeudo|floatformat:"-2" }}</span>
+              </div>
+            {% endif %}
           </td>
           {% comment %}
           Solo dos: vender, que es lo que deja dinero, y abrir la ficha. Editar

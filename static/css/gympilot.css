@@ -920,6 +920,9 @@ table.o-lista .inactiva td { opacity: .5; }
 .pill-alerta { background: var(--alerta-fondo); color: var(--alerta); border-color: var(--alerta-borde); }
 .pill-aviso { background: var(--aviso-fondo); color: var(--aviso); border-color: var(--aviso-borde); }
 .pill-gris { background: #F5F5F8; color: var(--tinta-2); border-color: var(--borde); }
+/* Etiquetas chicas bajo un dato de la tabla: lo que debe, lo que le falta. */
+.pill-mini { padding: 1px 7px; font-size: 11px; }
+.pills-fila { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
 .numero-socio {
   font-family: var(--mono);

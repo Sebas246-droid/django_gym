@@ -2,7 +2,8 @@ from datetime import timedelta
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, models, transaction
-from django.db.models.functions import Cast
+from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models.functions import Cast, Coalesce
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -177,6 +178,26 @@ class Cliente(GymModel):
         'credencial.png' repetido no lo encuentra nadie.
         """
         return f'credencial-{self.numero_usuario}-{slugify(self.nombre)}.png'
+
+    @property
+    def faltantes(self):
+        """Lo que le falta a la ficha para estar completa, en palabras."""
+        faltan = []
+        if self.firma_reglamento_o_nada is None:
+            faltan.append('Sin firma')
+        if not self.foto:
+            faltan.append('Sin foto')
+        if not self.telefono:
+            faltan.append('Sin telefono')
+        return faltan
+
+    #: Lo mismo que `faltantes`, como filtro de base de datos.
+    INCOMPLETO = (
+        Q(firma_reglamento__isnull=True)
+        | Q(foto='')
+        | Q(foto__isnull=True)
+        | Q(telefono='')
+    )
 
     @property
     def membresia_vigente(self):
@@ -504,6 +525,28 @@ class ClienteMembresia(GymModel):
         return cls.objects.filter(
             activo=True, inicio__lte=dia, fin__gte=dia
         ).exclude(estado=cls.CANCELADA)
+
+    @classmethod
+    def con_saldo(cls, gym):
+        """
+        Las que quedaron a deber y no se han liquidado, con `debe` anotado.
+        Se calcula en la base para poder filtrar la lista de clientes por
+        quien debe sin recorrerlos uno por uno.
+        """
+        dinero = DecimalField(max_digits=12, decimal_places=2)
+        abonado = Coalesce(
+            Sum('abonos__monto', filter=Q(abonos__activo=True)),
+            Value(0),
+            output_field=dinero,
+        )
+        return (
+            cls.objects.filter(gym=gym, activo=True, anticipo__isnull=False)
+            .exclude(estado=cls.CANCELADA)
+            .annotate(
+                debe_calc=F('precio') - F('descuento') - F('anticipo') - abonado
+            )
+            .filter(debe_calc__gt=0)
+        )
 
     @classmethod
     def cobradas_aparte(cls, gym, dia, sucursal=None):

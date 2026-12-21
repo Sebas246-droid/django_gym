@@ -61,13 +61,15 @@ class ClienteListView(GymQuerysetMixin, ListView):
         ('vencida', 'Vencida'),
         ('por_vencer', 'Por vencer'),
         ('al_corriente', 'Al corriente'),
+        ('deben', 'Deben'),
+        ('incompletos', 'Incompletos'),
         ('staff', 'Staff'),
     ]
     #: Se toma del modelo para que el corte sea el mismo que el del tablero.
     DIAS_POR_VENCER = ClienteMembresia.DIAS_AVISO
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related('sucursal')
+        qs = super().get_queryset().select_related('sucursal', 'firma_reglamento')
         q = self.request.GET.get('q', '').strip()
         if q:
             qs = qs.filter(
@@ -84,6 +86,12 @@ class ClienteListView(GymQuerysetMixin, ListView):
             return qs
         if estado == 'staff':
             return qs.filter(es_staff=True)
+        if estado == 'incompletos':
+            return qs.filter(Cliente.INCOMPLETO).distinct()
+        if estado == 'deben':
+            return qs.filter(
+                pk__in=ClienteMembresia.con_saldo(self.gym).values('cliente_id')
+            )
         # Los cortes de membresia son de socios: el staff no compra.
         qs = qs.filter(es_staff=False)
 
@@ -120,6 +128,15 @@ class ClienteListView(GymQuerysetMixin, ListView):
         ctx['estados'] = self.ESTADOS
         ctx['estado'] = self.request.GET.get('estado', '')
         ctx['dias_por_vencer'] = self.DIAS_POR_VENCER
+
+        # Cuanto debe cada uno de la pagina, en una sola consulta.
+        pagina = list(ctx['clientes'])
+        adeudos = {}
+        for cm in ClienteMembresia.con_saldo(self.gym).filter(cliente__in=pagina):
+            adeudos[cm.cliente_id] = adeudos.get(cm.cliente_id, 0) + cm.debe_calc
+        for cliente in pagina:
+            cliente.adeudo = adeudos.get(cliente.pk, 0)
+        ctx['clientes'] = pagina
         return ctx
 
 

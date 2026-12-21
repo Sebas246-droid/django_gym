@@ -1826,3 +1826,52 @@ class MenorDeEdadTest(BaseGymTest):
             'nombre': 'Sofi Lara', 'sucursal': self.sucursal.pk, 'es_menor': 'on',
         })
         self.assertTrue(Cliente.objects.get(nombre='Sofi Lara').es_menor)
+
+
+class ApoyoVisualListaTest(BaseGymTest):
+    """La lista de clientes marca quien debe y a quien le falta algo."""
+
+    def setUp(self):
+        super().setUp()
+        self.deudor = self.crear_cliente('Deudor Uno')
+        self.venta = self.vender_membresia(self.deudor, timezone.localdate())
+        self.venta.anticipo = 200
+        self.venta.save()
+        self.completo = Cliente.objects.create(
+            gym=self.gym, sucursal=self.sucursal, nombre='Completo Dos',
+            telefono='5512345678', foto='clientes/x.png',
+        )
+        FirmaReglamento.objects.create(
+            gym=self.gym, cliente=self.completo, firma='reglamentos/x.png', texto='t'
+        )
+
+    def lista(self, **filtros):
+        return self.client.get(reverse('clientes:cliente_list'), filtros)
+
+    def test_muestra_cuanto_debe(self):
+        self.assertContains(self.lista(), 'Debe $400')
+
+    def test_un_abono_baja_lo_que_debe(self):
+        Abono.objects.create(gym=self.gym, membresia=self.venta, monto=150)
+        self.assertContains(self.lista(), 'Debe $250')
+
+    def test_filtro_deben(self):
+        clientes = list(self.lista(estado='deben').context['clientes'])
+        self.assertEqual(clientes, [self.deudor])
+
+    def test_liquidado_ya_no_sale_en_deben(self):
+        Abono.objects.create(gym=self.gym, membresia=self.venta, monto=400)
+        self.assertEqual(list(self.lista(estado='deben').context['clientes']), [])
+        self.assertNotContains(self.lista(), 'Debe $')
+
+    def test_marca_lo_que_falta(self):
+        respuesta = self.lista()
+        self.assertContains(respuesta, 'Sin firma')
+        self.assertContains(respuesta, 'Sin foto')
+        self.assertContains(respuesta, 'Sin telefono')
+        self.assertEqual(self.completo.faltantes, [])
+
+    def test_filtro_incompletos(self):
+        clientes = list(self.lista(estado='incompletos').context['clientes'])
+        self.assertIn(self.deudor, clientes)
+        self.assertNotIn(self.completo, clientes)
