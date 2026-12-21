@@ -1770,3 +1770,31 @@ class StaffTest(BaseGymTest):
         self.client.force_login(recepcion)
         respuesta = self.client.get(reverse('clientes:staff_asistencia'))
         self.assertNotEqual(respuesta.status_code, 200)
+
+
+class CorteExcelTest(BaseGymTest):
+    def test_descarga_el_corte_con_los_cobros_del_dia(self):
+        from openpyxl import load_workbook
+
+        cliente = self.crear_cliente('Socia Excel')
+        self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': str(cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+        })
+
+        respuesta = self.client.get(reverse('ventas:corte_excel'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('attachment', respuesta['Content-Disposition'])
+
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        valores = [c for fila in hoja.iter_rows(values_only=True) for c in fila]
+        self.assertIn('Socia Excel', valores)
+        self.assertIn(600.0, valores)
+        self.assertIn('Efectivo contado en caja', valores)
+        self.assertIn('recepcion', valores)
+
+    def test_la_pantalla_ofrece_descargarlo(self):
+        respuesta = self.client.get(reverse('ventas:venta_list'))
+        self.assertContains(respuesta, reverse('ventas:corte_excel'))

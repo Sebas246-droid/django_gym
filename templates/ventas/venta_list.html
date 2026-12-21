@@ -12,6 +12,8 @@
 {% endblock %}
 
 {% block acciones %}
+  <a href="{% url 'ventas:corte_excel' %}?dia={{ dia|date:'Y-m-d' }}&sucursal={{ param_sucursal }}"
+     class="btn">Descargar Excel</a>
   <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Cobrar</a>
 {% endblock %}
 
