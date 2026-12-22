@@ -255,3 +255,38 @@ class AltaConExistenciasTest(BaseInventarioTest):
         movimiento = Movimiento.objects.get(producto=nuevo)
         self.assertEqual(movimiento.motivo, Movimiento.COMPRA)
         self.assertEqual(movimiento.nota, 'Existencias iniciales')
+
+
+class CodigoAutomaticoTest(BaseInventarioTest):
+    def alta(self, nombre, codigo=''):
+        return self.client.post(reverse('inventario:producto_create'), {
+            'codigo': codigo, 'nombre': nombre,
+            'categoria': str(self.categoria.pk),
+            'precio_compra': '10', 'precio_venta': '30', 'cantidad': '0',
+        })
+
+    def test_sin_codigo_el_sistema_le_pone_uno_consecutivo(self):
+        self.alta('Monster')
+        self.alta('Gatorade')
+        # El de ejemplo ya es P1: se sigue desde ahi, sin chocar.
+        self.assertEqual(Producto.objects.get(gym=self.gym, nombre='Monster').codigo, 'P0002')
+        self.assertEqual(Producto.objects.get(gym=self.gym, nombre='Gatorade').codigo, 'P0003')
+
+    def test_se_salta_los_que_ya_se_usaron_a_mano(self):
+        self.alta('Barra', codigo='P0007')
+        self.alta('Agua')
+        self.assertEqual(Producto.objects.get(gym=self.gym, nombre='Agua').codigo, 'P0008')
+
+    def test_el_codigo_escaneado_se_respeta(self):
+        self.alta('Electrolit', codigo='7501234567890')
+        self.assertTrue(Producto.objects.filter(codigo='7501234567890').exists())
+
+    def test_al_editar_vaciarlo_no_le_quita_el_suyo(self):
+        self.client.post(
+            reverse('inventario:producto_update', args=[self.producto.pk]),
+            {'codigo': '', 'nombre': self.producto.nombre,
+             'categoria': str(self.categoria.pk),
+             'precio_compra': '1', 'precio_venta': '2'},
+        )
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.codigo, 'P1')

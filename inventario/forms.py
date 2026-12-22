@@ -50,6 +50,15 @@ class ProductoForm(GymModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # El codigo es opcional: si el producto trae codigo de barras se
+        # escanea aqui; si no, el sistema le pone uno al guardar.
+        codigo = self.fields['codigo']
+        codigo.required = False
+        codigo.label = 'Codigo (opcional)'
+        codigo.help_text = (
+            'Escanea el codigo de barras o dejalo vacio y el sistema le pone uno.'
+        )
+        codigo.widget.attrs['placeholder'] = 'Se asigna solo'
         self.fields['categoria'].widget.choices = self._opciones()
         # Al editar, el campo llega con el objeto: el desplegable trabaja con ids.
         if self.instance.pk and self.instance.categoria_id:
@@ -105,6 +114,10 @@ class ProductoForm(GymModelForm):
 
     def clean(self):
         datos = super().clean()
+        datos['codigo'] = (datos.get('codigo') or '').strip()
+        if not datos['codigo'] and self.gym is not None:
+            # Al editar, vaciarlo no le quita el que ya tenia.
+            datos['codigo'] = self.instance.codigo or Producto.siguiente_codigo(self.gym)
         self._verificar_codigo(datos.get('codigo'))
 
         valor = datos.get('categoria')

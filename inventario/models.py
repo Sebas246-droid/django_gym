@@ -39,6 +39,18 @@ class Producto(GymModel):
     def __str__(self):
         return f'{self.codigo} - {self.nombre}'
 
+    @classmethod
+    def siguiente_codigo(cls, gym):
+        """
+        El codigo que pone el sistema cuando no se escanea ni se escribe uno:
+        P0001, P0002... por gimnasio. Se salta los que alguien ya uso a mano.
+        """
+        usados = cls.objects.filter(gym=gym, codigo__istartswith='P').values_list(
+            'codigo', flat=True
+        )
+        numeros = [int(c[1:]) for c in usados if c[1:].isdigit()]
+        return f'P{max(numeros, default=0) + 1:04d}'
+
     def stock_en(self, sucursal):
         inv = self.inventarios.filter(sucursal=sucursal).first()
         return inv.stock if inv else 0
