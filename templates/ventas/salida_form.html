@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+
+{% block title %}Registrar salida - GymPilot{% endblock %}
+{% block migas %}
+  / <a href="{% url 'ventas:salida_list' %}">Salidas</a> / <span>Registrar</span>
+{% endblock %}
+{% block encabezado %}Registrar salida{% endblock %}
+
+{% block content %}
+<div class="o-hoja o-hoja-angosta">
+  <p class="texto-tenue mt0">
+    Lo que se paga o se saca de caja. Si es en efectivo, se resta en el corte
+    del dia de {{ sucursal_actual }}.
+  </p>
+  <form method="post" enctype="multipart/form-data" class="o-form">
+    {% csrf_token %}
+    {% if volver %}<input type="hidden" name="volver" value="{{ volver }}">{% endif %}
+    {% for campo in form %}
+      {% include 'core/_campo.html' %}
+    {% endfor %}
+    <div class="o-form-acciones">
+      <button type="submit" class="btn btn-primario">Guardar salida</button>
+      <a href="{% if volver %}{{ volver }}{% else %}{% url 'ventas:salida_list' %}{% endif %}" class="btn">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

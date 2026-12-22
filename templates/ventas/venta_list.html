@@ -25,6 +25,8 @@
            max="{{ hoy|date:'Y-m-d' }}" aria-label="Hasta">
     <button type="submit" class="btn">Descargar Excel</button>
   </form>
+  <a href="{% url 'ventas:salida_create' %}?volver={{ request.get_full_path|urlencode }}"
+     class="btn">Registrar salida</a>
   <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Cobrar</a>
 {% endblock %}
 
@@ -90,8 +92,47 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
         <strong>{{ importe|floatformat:0|intcomma }}</strong>
       </div>
     {% endfor %}
+    {% comment %}
+    Lo que debe haber en el cajon: el efectivo cobrado menos lo que se pago
+    en efectivo. Es la cifra contra la que se cuenta al cerrar.
+    {% endcomment %}
+    <div class="corte-metodo">
+      <span class="etiqueta">Salidas efectivo</span>
+      <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
+    </div>
+    <div class="corte-metodo">
+      <span class="etiqueta">Debe haber en caja</span>
+      <strong>{{ efectivo_en_caja|floatformat:0|intcomma }}</strong>
+    </div>
   </div>
 </section>
+
+{% if salidas %}
+  <div class="o-tabla-caja">
+    <table class="o-lista">
+      <thead>
+        <tr>
+          <th>Salidas</th><th>Tipo</th><th>Registro</th><th>Pago</th>
+          <th class="num">Monto</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in salidas %}
+          <tr>
+            <td>
+              <span class="texto-tenue hora">{{ s.fecha|date:'H:i' }}</span>
+              {{ s.concepto }}
+            </td>
+            <td><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
+            <td class="texto-tenue">{{ s.usuario|default:'-' }}</td>
+            <td class="texto-tenue">{{ s.get_metodo_pago_display }}</td>
+            <td class="num"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
 
 {% if por_usuario %}
   {% comment %}Lo que cada quien cobro: es lo que entrega al cerrar su turno.{% endcomment %}

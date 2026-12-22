@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ventas import corte_excel, pos, views
+from ventas import corte_excel, pos, salidas, views
 
 app_name = 'ventas'
 
@@ -11,6 +11,15 @@ urlpatterns = [
     path('pos/linea/<int:pk>/', pos.LineaView.as_view(), name='pos_linea'),
     path('pos/cobrar/', pos.CobrarView.as_view(), name='pos_cobrar'),
     path('pos/cancelar/', pos.CancelarView.as_view(), name='pos_cancelar'),
+
+    # Salidas: gastos y retiros de caja
+    path('salidas/', salidas.SalidaListView.as_view(), name='salida_list'),
+    path('salidas/nueva/', salidas.SalidaCreateView.as_view(), name='salida_create'),
+    path(
+        'salidas/<int:pk>/cancelar/',
+        salidas.SalidaCancelarView.as_view(),
+        name='salida_cancelar',
+    ),
 
     # Historial, de lectura
     path('', views.VentaListView.as_view(), name='venta_list'),

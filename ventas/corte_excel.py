@@ -104,15 +104,26 @@ class CorteExcelView(VentaListView):
         hoja.cell(fila, 2, ctx['tickets'])
         fila += 2
 
+        # --- Arqueo: efectivo cobrado menos salidas en efectivo --------------
+        hoja.cell(fila, 1, 'Salidas en efectivo')
+        salidas_fila = fila
+        self._dinero(hoja.cell(fila, 2, -float(ctx['salidas_efectivo'])))
+        fila += 1
+        hoja.cell(fila, 1, 'Debe haber en caja').font = NEGRITA
+        esperado_fila = fila
+        esperado = hoja.cell(fila, 2, f'=B{efectivo_fila}+B{salidas_fila}')
+        self._dinero(esperado)
+        esperado.font = NEGRITA
+        fila += 1
         hoja.cell(fila, 1, 'Efectivo contado en caja').font = NEGRITA
         contado = hoja.cell(fila, 2)
         contado.fill = CAPTURA
         self._dinero(contado)
         hoja.cell(fila, 3, 'Escribe aqui lo que hay en el cajon')
         fila += 1
-        hoja.cell(fila, 1, 'Diferencia (contado - sistema)').font = NEGRITA
+        hoja.cell(fila, 1, 'Diferencia (contado - debe haber)').font = NEGRITA
         diferencia = hoja.cell(
-            fila, 2, f'=IF(B{fila - 1}="","",B{fila - 1}-B{efectivo_fila})'
+            fila, 2, f'=IF(B{fila - 1}="","",B{fila - 1}-B{esperado_fila})'
         )
         self._dinero(diferencia)
         diferencia.font = NEGRITA
@@ -129,6 +140,26 @@ class CorteExcelView(VentaListView):
             hoja.cell(fila, 1, 'Sin cobros ese dia')
             fila += 1
         fila += 1
+
+        # --- Salidas ---------------------------------------------------------
+        if ctx['salidas']:
+            fila = self._encabezado(
+                hoja, fila, ['Salidas', 'Monto', 'Tipo', 'Concepto', 'Registro', 'Pago']
+            )
+            primera = fila
+            for s in ctx['salidas']:
+                hoja.cell(fila, 1, timezone.localtime(s.fecha).strftime('%d/%m/%Y %H:%M'))
+                self._dinero(hoja.cell(fila, 2, float(s.monto)))
+                hoja.cell(fila, 3, s.get_categoria_display())
+                hoja.cell(fila, 4, s.concepto)
+                hoja.cell(fila, 5, str(s.usuario) if s.usuario else '-')
+                hoja.cell(fila, 6, s.get_metodo_pago_display())
+                fila += 1
+            hoja.cell(fila, 1, 'Total salidas').font = NEGRITA
+            total_salidas = hoja.cell(fila, 2, f'=SUM(B{primera}:B{fila - 1})')
+            self._dinero(total_salidas)
+            total_salidas.font = NEGRITA
+            fila += 2
 
         # --- Por dia, solo si es un rango -----------------------------------
         if self.hasta != self.dia:

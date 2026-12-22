@@ -1,0 +1,23 @@
+from django import forms
+
+from core.forms import GymModelForm
+from ventas.models import Salida
+
+
+class SalidaForm(GymModelForm):
+    class Meta:
+        model = Salida
+        fields = ['categoria', 'concepto', 'monto', 'metodo_pago', 'comprobante', 'nota']
+        labels = {'categoria': 'Tipo de gasto', 'nota': 'Nota (opcional)'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['monto'].widget.attrs.update({'inputmode': 'decimal', 'placeholder': '0'})
+        self.fields['concepto'].widget.attrs['placeholder'] = 'Ej. Recibo de luz de diciembre'
+        self.fields['comprobante'].label = 'Comprobante (opcional)'
+
+    def clean_monto(self):
+        monto = self.cleaned_data['monto']
+        if monto <= 0:
+            raise forms.ValidationError('Tiene que ser mayor a cero.')
+        return monto

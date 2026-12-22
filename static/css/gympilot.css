@@ -922,6 +922,7 @@ table.o-lista .inactiva td { opacity: .5; }
 .pill-gris { background: #F5F5F8; color: var(--tinta-2); border-color: var(--borde); }
 /* Etiquetas chicas bajo un dato de la tabla: lo que debe, lo que le falta. */
 .pill-mini { padding: 1px 7px; font-size: 11px; }
+.texto-alerta { color: var(--alerta); }
 /* Quien es, no como va su pago: color propio para no confundirse con el estado. */
 .pill-staff { background: rgba(var(--acento-rgb), .1); color: var(--acento); border-color: rgba(var(--acento-rgb), .3); }
 .pill-menor { background: #EAF4FF; color: #1D6FD1; border-color: #C5DEFA; }

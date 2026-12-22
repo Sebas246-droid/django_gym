@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 
+from core.archivos import RutaPorGym, validar_comprobante
 from core.models import GymModel, TimeStampedModel
 from inventario.models import Movimiento, Producto
 
@@ -241,3 +242,89 @@ class VentaDetalle(TimeStampedModel):
     @property
     def subtotal(self):
         return self.cantidad * self.precio
+
+
+class Salida(GymModel):
+    """
+    Dinero que sale del gimnasio: la renta, la luz, un sueldo, el garrafon, un
+    retiro del cajon.
+
+    Las de efectivo se restan en el corte del dia, porque salieron del mismo
+    cajon que se cuenta al cerrar. Las demas cuentan en el resumen de gastos
+    pero no en el arqueo del cajon.
+    """
+
+    CATEGORIAS = [
+        ('renta', 'Renta'),
+        ('servicios', 'Luz, agua e internet'),
+        ('sueldos', 'Sueldos y comisiones'),
+        ('proveedores', 'Proveedores y compras'),
+        ('mantenimiento', 'Mantenimiento y reparaciones'),
+        ('limpieza', 'Limpieza'),
+        ('publicidad', 'Publicidad'),
+        ('retiro', 'Retiro de caja'),
+        ('otro', 'Otro'),
+    ]
+
+    sucursal = models.ForeignKey(
+        'core.Sucursal', on_delete=models.PROTECT, related_name='salidas'
+    )
+    fecha = models.DateTimeField(default=timezone.now)
+    categoria = models.CharField(max_length=15, choices=CATEGORIAS, default='otro')
+    concepto = models.CharField(
+        max_length=150, help_text='Que se pago, por ejemplo "Recibo de luz de diciembre".'
+    )
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    metodo_pago = models.CharField(
+        'Como se pago', max_length=15, choices=Venta.METODOS_PAGO, default='efectivo'
+    )
+    comprobante = models.FileField(
+        upload_to=RutaPorGym('salidas'),
+        blank=True,
+        null=True,
+        validators=validar_comprobante,
+        help_text='Foto del recibo o la factura. Opcional.',
+    )
+    nota = models.CharField(max_length=200, blank=True)
+    usuario = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='salidas_registradas',
+        null=True,
+    )
+    # Como las ventas, una salida mal capturada no se borra: se cancela, y
+    # queda quien y cuando.
+    cancelada_en = models.DateTimeField(null=True, blank=True)
+    cancelada_por = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='salidas_canceladas',
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ['-fecha']
+        verbose_name = 'Salida'
+        verbose_name_plural = 'Salidas'
+
+    def __str__(self):
+        return f'{self.concepto} ({self.monto})'
+
+    @property
+    def cancelada(self):
+        return self.cancelada_en is not None
+
+    @classmethod
+    def del_periodo(cls, gym, desde, hasta=None, sucursal=None):
+        """Las salidas vigentes entre dos dias, de una sede o de todas."""
+        qs = cls.objects.filter(
+            gym=gym,
+            activo=True,
+            cancelada_en__isnull=True,
+            fecha__date__gte=desde,
+            fecha__date__lte=hasta or desde,
+        )
+        if sucursal is not None:
+            qs = qs.filter(sucursal=sucursal)
+        return qs

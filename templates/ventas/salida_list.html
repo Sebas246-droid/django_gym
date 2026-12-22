@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Salidas - GymPilot{% endblock %}
+{% block migas %}
+  / <a href="{% url 'ventas:pos' %}">Punto de venta</a> / <span>Salidas</span>
+{% endblock %}
+{% block encabezado %}Punto de venta{% endblock %}
+
+{% block acciones_derecha %}
+  <span class="pill pill-gris">{{ sucursal_actual }}</span>
+{% endblock %}
+
+{% block acciones %}
+  <a href="{% url 'ventas:salida_create' %}" class="btn btn-primario">Registrar salida</a>
+{% endblock %}
+
+{% block content %}
+{% include 'ventas/_pestanas.html' with pestana='salidas' %}
+
+<section class="corte">
+  <form method="get" class="o-filtros">
+    <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
+    <span class="texto-tenue">al</span>
+    <input type="date" name="hasta" value="{{ hasta|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Hasta">
+    {% if varias_sucursales %}
+      <select name="sucursal" aria-label="Sucursal">
+        {% for s in sucursales %}
+          <option value="{{ s.pk }}" {% if sucursal_vista and sucursal_vista.pk == s.pk %}selected{% endif %}>{{ s.nombre }}</option>
+        {% endfor %}
+        <option value="todas" {% if not sucursal_vista %}selected{% endif %}>Todas las sucursales</option>
+      </select>
+    {% endif %}
+    <button type="submit" class="btn">Ver</button>
+  </form>
+
+  <div class="corte-cifras">
+    <div class="corte-total">
+      <span class="etiqueta">Salio</span>
+      <strong>{{ total|floatformat:0|intcomma }}</strong>
+      <span class="etiqueta">{{ desde|date:'d/m' }} al {{ hasta|date:'d/m/Y' }}</span>
+    </div>
+    <div class="corte-metodo">
+      <span class="etiqueta">En efectivo</span>
+      <strong>{{ en_efectivo|floatformat:0|intcomma }}</strong>
+    </div>
+  </div>
+</section>
+
+{% if por_categoria %}
+  <div class="o-tabla-caja">
+    <table class="o-lista">
+      <thead>
+        <tr><th>Tipo de gasto</th><th class="num">Salidas</th><th class="num">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for etiqueta, suma, n in por_categoria %}
+          <tr>
+            <td><strong>{{ etiqueta }}</strong></td>
+            <td class="num">{{ n }}</td>
+            <td class="num"><strong>{{ suma|floatformat:"2g" }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+<div class="o-tabla-caja">
+  <table class="o-lista">
+    <thead>
+      <tr>
+        <th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Registro</th>
+        <th>Pago</th><th class="num">Monto</th><th class="acciones"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in salidas %}
+        <tr {% if s.cancelada %}class="texto-tenue" style="text-decoration:line-through"{% endif %}>
+          <td class="texto-tenue">{{ s.fecha|date:'d/m H:i' }}</td>
+          <td><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
+          <td>
+            {{ s.concepto }}
+            {% if s.nota %}<br><small class="texto-tenue">{{ s.nota }}</small>{% endif %}
+          </td>
+          <td class="texto-tenue">{{ s.usuario|default:'-' }}</td>
+          <td class="texto-tenue">{{ s.get_metodo_pago_display }}</td>
+          <td class="num"><strong>{{ s.monto|floatformat:"2g" }}</strong></td>
+          <td class="acciones" style="text-decoration:none">
+            {% if s.comprobante %}
+              <a href="{{ s.comprobante.url }}" target="_blank" rel="noopener" class="btn-enlace">Comprobante</a>
+            {% endif %}
+            {% if s.cancelada %}
+              <span class="pill pill-mini pill-alerta">Cancelada</span>
+            {% elif es_admin %}
+              <form method="post" style="display:inline"
+                    action="{% url 'ventas:salida_cancelar' s.pk %}"
+                    onsubmit="return confirm('Cancelar esta salida?')">
+                {% csrf_token %}
+                <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn-enlace">Cancelar</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="vacio">
+          Sin salidas en esas fechas.
+          <a href="{% url 'ventas:salida_create' %}">Registrar una</a>.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

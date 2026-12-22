@@ -24,7 +24,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import View
 
 from core.mixins import AdminRequiredMixin, GymQuerysetMixin, GymRequiredMixin
-from ventas.models import Venta
+from ventas.models import Salida, Venta
 
 
 class VentaListView(GymQuerysetMixin, ListView):
@@ -167,7 +167,21 @@ class VentaListView(GymQuerysetMixin, ListView):
             suma, cuantos = por_usuario.get(quien, (0, 0))
             por_usuario[quien] = (suma + fila['importe'], cuantos + 1)
 
+        # Lo que salio del cajon en ese tiempo. Solo las de efectivo cambian
+        # lo que debe haber en el cajon; las demas se ven pero no se restan.
+        salidas = list(
+            Salida.del_periodo(self.gym, self.dia, self.hasta, self.sucursal_vista)
+            .select_related('usuario')
+            .order_by('fecha')
+        )
+        salidas_efectivo = sum(s.monto for s in salidas if s.metodo_pago == 'efectivo')
+        efectivo_cobrado = por_metodo.get('Efectivo', 0)
+
         ctx.update({
+            'salidas': salidas,
+            'total_salidas': sum(s.monto for s in salidas),
+            'salidas_efectivo': salidas_efectivo,
+            'efectivo_en_caja': efectivo_cobrado - salidas_efectivo,
             'cobros': cobros,
             'dia': self.dia,
             'es_hoy': self.dia == hoy,

@@ -630,3 +630,93 @@ class CancelarVentaTest(PuntoDeVentaTest):
             gym=otro, sucursal=Sucursal.objects.get(gym=otro), estado=Venta.CONFIRMADA
         )
         self.assertEqual(self.cancelar(ajena).status_code, 404)
+
+
+class SalidasTest(PuntoDeVentaTest):
+    """Gastos y retiros: se registran en caja y se restan del efectivo del corte."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from core.roles import ADMINISTRADOR
+
+        cls.admin = User.objects.create_user(
+            username='dueno', password='pass12345', gym=cls.gym, sucursal=cls.sucursal,
+        )
+        cls.admin.groups.add(Group.objects.get(name=ADMINISTRADOR))
+
+    def registrar(self, monto='150', metodo='efectivo', **extra):
+        return self.client.post(reverse('ventas:salida_create'), {
+            'categoria': 'limpieza', 'concepto': 'Garrafon y cloro',
+            'monto': monto, 'metodo_pago': metodo, **extra,
+        })
+
+    def test_el_cajero_registra_una_salida(self):
+        respuesta = self.registrar()
+        self.assertRedirects(respuesta, reverse('ventas:salida_list'))
+        from ventas.models import Salida
+
+        salida = Salida.objects.get()
+        self.assertEqual(salida.usuario, self.cajero)
+        self.assertEqual(salida.sucursal, self.sucursal)
+        self.assertEqual(salida.monto, 150)
+
+    def test_monto_en_cero_no_se_guarda(self):
+        from ventas.models import Salida
+
+        self.registrar(monto='0')
+        self.assertFalse(Salida.objects.exists())
+
+    def test_el_corte_resta_solo_las_de_efectivo(self):
+        self.agregar()
+        self.client.post(reverse('ventas:pos_cobrar'), {'metodo_pago': 'efectivo'})
+        self.registrar(monto='150', metodo='efectivo')
+        self.registrar(monto='1000', metodo='transferencia')
+
+        ctx = self.client.get(reverse('ventas:venta_list')).context
+        self.assertEqual(ctx['total_dia'], 500, 'las salidas no cambian lo cobrado')
+        self.assertEqual(ctx['salidas_efectivo'], 150)
+        self.assertEqual(ctx['efectivo_en_caja'], 350)
+        self.assertEqual(ctx['total_salidas'], 1150)
+
+    def test_la_lista_suma_por_tipo(self):
+        self.registrar(monto='150')
+        self.registrar(monto='50')
+        self.registrar(monto='3000', categoria='renta', concepto='Renta de diciembre')
+        ctx = self.client.get(reverse('ventas:salida_list')).context
+        self.assertEqual(ctx['total'], 3200)
+        self.assertEqual(ctx['por_categoria'][0][0], 'Renta')
+
+    def test_solo_el_admin_cancela_y_deja_de_contar(self):
+        from ventas.models import Salida
+
+        self.registrar()
+        salida = Salida.objects.get()
+        url = reverse('ventas:salida_cancelar', args=[salida.pk])
+        self.assertEqual(self.client.post(url).status_code, 403)
+
+        self.client.force_login(self.admin)
+        self.client.post(url)
+        salida.refresh_from_db()
+        self.assertTrue(salida.cancelada)
+        ctx = self.client.get(reverse('ventas:salida_list')).context
+        self.assertEqual(ctx['total'], 0)
+
+    def test_el_excel_trae_las_salidas_y_el_arqueo(self):
+        from io import BytesIO
+
+        from openpyxl import load_workbook
+
+        self.registrar(monto='150')
+        respuesta = self.client.get(reverse('ventas:corte_excel'))
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        valores = [c for fila in hoja.iter_rows(values_only=True) for c in fila]
+        self.assertIn('Garrafon y cloro', valores)
+        self.assertIn('Debe haber en caja', valores)
+        self.assertIn(-150.0, valores)
+
+    def test_desde_el_corte_se_registra_y_regresa(self):
+        corte = reverse('ventas:venta_list')
+        self.assertContains(self.client.get(corte), reverse('ventas:salida_create'))
+        respuesta = self.registrar(volver=corte)
+        self.assertRedirects(respuesta, corte)
