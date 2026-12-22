@@ -2123,3 +2123,106 @@ class AccesoRepetidoTest(BaseGymTest):
         self.client.post(url)
         self.client.post(url)
         self.assertEqual(self.socio.asistencias.count(), 1)
+
+
+class ChecadaAlternaTest(BaseGymTest):
+    """Con la opcion encendida, la segunda checada del dia es la salida."""
+
+    def setUp(self):
+        super().setUp()
+        self.gym.checada_alterna = True
+        self.gym.save()
+        self.socio = self.crear_cliente('Marina Lopez')
+        self.vender_membresia(self.socio, timezone.localdate())
+
+    def checar(self):
+        self.client.post(
+            reverse('clientes:checkin'), {'numero_usuario': self.socio.numero_usuario}
+        )
+        return self.client.get(reverse('clientes:checkin'))
+
+    def tipos(self):
+        return list(
+            self.socio.asistencias.order_by('fecha_hora').values_list('tipo', flat=True)
+        )
+
+    def test_entra_y_luego_sale(self):
+        primera = self.checar().context['resultado']
+        self.assertEqual(primera['titulo'], 'Adelante')
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        respuesta = self.checar()
+        self.assertEqual(respuesta.context['resultado']['titulo'], 'Hasta luego')
+        # De salida no se le ofrece elegir entrenamiento.
+        self.assertIsNone(respuesta.context.get('entrenamientos'))
+        self.assertEqual(self.tipos(), [Asistencia.ENTRADA, Asistencia.SALIDA])
+
+    def test_doble_toque_no_lo_saca(self):
+        self.checar()
+        self.checar()
+        self.assertEqual(self.tipos(), [Asistencia.ENTRADA])
+
+    def test_si_vuelve_despues_de_salir_es_otra_entrada(self):
+        self.checar()
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=3))
+        self.checar()
+        self.socio.asistencias.filter(tipo=Asistencia.SALIDA).update(
+            fecha_hora=timezone.now() - timedelta(hours=1)
+        )
+        self.checar()
+        self.assertEqual(
+            self.tipos(), [Asistencia.ENTRADA, Asistencia.SALIDA, Asistencia.ENTRADA]
+        )
+
+    def test_la_salida_no_pide_membresia_vigente(self):
+        self.checar()
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.socio.membresias.update(estado=ClienteMembresia.CANCELADA)
+        resultado = self.checar().context['resultado']
+        self.assertEqual(resultado['titulo'], 'Hasta luego')
+
+    def test_apagada_todas_son_entradas(self):
+        self.gym.checada_alterna = False
+        self.gym.save()
+        self.checar()
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.checar()
+        self.assertEqual(self.tipos(), [Asistencia.ENTRADA, Asistencia.ENTRADA])
+
+    def test_desde_la_ficha_se_respeta_la_entrada(self):
+        url = reverse('clientes:asistencia_registrar', args=[self.socio.pk])
+        self.client.post(url, {'tipo': Asistencia.ENTRADA})
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.client.post(url, {'tipo': Asistencia.ENTRADA})
+        self.assertEqual(self.tipos(), [Asistencia.ENTRADA, Asistencia.ENTRADA])
+
+
+class OrdenarClientesTest(BaseGymTest):
+    def setUp(self):
+        super().setUp()
+        ahora = timezone.now()
+        self.b = self.crear_cliente('Beto')
+        self.a = self.crear_cliente('Ana')
+        self.c = self.crear_cliente('Carla')
+        Cliente.objects.filter(pk=self.b.pk).update(numero_usuario='999', created_at=ahora - timedelta(days=3))
+        Cliente.objects.filter(pk=self.a.pk).update(numero_usuario='1001', created_at=ahora - timedelta(days=1))
+        Cliente.objects.filter(pk=self.c.pk).update(numero_usuario='1000', created_at=ahora - timedelta(days=2))
+
+    def nombres(self, orden):
+        respuesta = self.client.get(reverse('clientes:cliente_list'), {'orden': orden})
+        return [c.nombre for c in respuesta.context['clientes']]
+
+    def test_por_nombre_es_el_de_siempre(self):
+        self.assertEqual(self.nombres(''), ['Ana', 'Beto', 'Carla'])
+
+    def test_por_numero_como_numero_no_como_texto(self):
+        self.assertEqual(self.nombres('numero'), ['Beto', 'Carla', 'Ana'])
+        self.assertEqual(self.nombres('-numero'), ['Ana', 'Carla', 'Beto'])
+
+    def test_por_fecha_de_registro(self):
+        self.assertEqual(self.nombres('-registro'), ['Ana', 'Carla', 'Beto'])
+        self.assertEqual(self.nombres('registro'), ['Beto', 'Carla', 'Ana'])
+
+    def test_muestra_la_columna_de_registro(self):
+        respuesta = self.client.get(reverse('clientes:cliente_list'))
+        self.assertContains(respuesta, '>\n          Registro')
+        self.assertContains(respuesta, 'orden=numero')

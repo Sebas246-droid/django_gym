@@ -96,6 +96,7 @@ class GymForm(SinSufijoMixin, forms.ModelForm):
             'zona_horaria',
             'moneda',
             'acceso_rostro',
+            'checada_alterna',
             'activo',
         ]
 

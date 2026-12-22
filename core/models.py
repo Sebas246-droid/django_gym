@@ -123,6 +123,11 @@ class Gym(TimeStampedModel):
     acceso_rostro = models.BooleanField(
         'Entrar con reconocimiento facial', default=True, db_default=True
     )
+    #: Encendido, el kiosco no pregunta nada: la primera checada del dia es
+    #: la entrada y la siguiente la salida, como ya hace el staff.
+    checada_alterna = models.BooleanField(
+        'La segunda checada del dia es la salida', default=False, db_default=False
+    )
 
     objects = ActivoQuerySet.as_manager()
 

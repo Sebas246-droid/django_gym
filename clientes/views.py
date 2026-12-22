@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Length
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -70,8 +71,29 @@ class ClienteListView(GymQuerysetMixin, ListView):
     #: Se toma del modelo para que el corte sea el mismo que el del tablero.
     DIAS_POR_VENCER = ClienteMembresia.DIAS_AVISO
 
+    #: Como se puede ordenar, tocando el titulo de la columna. El numero se
+    #: guarda como texto: por largo y luego por valor, o el 1000 quedaria
+    #: antes que el 999.
+    ORDENES = {
+        'nombre': ['nombre'],
+        '-nombre': ['-nombre'],
+        'numero': [Length('numero_usuario'), 'numero_usuario'],
+        '-numero': [Length('numero_usuario').desc(), '-numero_usuario'],
+        'registro': ['created_at'],
+        '-registro': ['-created_at'],
+    }
+
+    @property
+    def orden(self):
+        orden = self.request.GET.get('orden', '')
+        return orden if orden in self.ORDENES else 'nombre'
+
     def get_queryset(self):
-        qs = super().get_queryset().select_related('sucursal', 'firma_reglamento')
+        qs = (
+            super().get_queryset()
+            .select_related('sucursal', 'firma_reglamento', 'registrado_por')
+            .order_by(*self.ORDENES[self.orden], 'pk')
+        )
         q = self.request.GET.get('q', '').strip()
         if q:
             qs = qs.filter(
@@ -130,6 +152,7 @@ class ClienteListView(GymQuerysetMixin, ListView):
         ctx['estados'] = self.ESTADOS
         ctx['estado'] = self.request.GET.get('estado', '')
         ctx['dias_por_vencer'] = self.DIAS_POR_VENCER
+        ctx['orden'] = self.orden
 
         # Cuanto debe cada uno de la pagina, en una sola consulta.
         pagina = list(ctx['clientes'])
@@ -639,6 +662,7 @@ class CheckinView(GymRequiredMixin, TemplateView):
             resultado.get('asistencia_id')
             and resultado.get('estado') in ('ok', 'aviso')
             and not resultado.get('staff')
+            and not resultado.get('salida')
         ):
             ctx['entrenamientos'] = Entrenamiento.objects.filter(
                 gym=self.gym, activo=True
@@ -661,7 +685,7 @@ class CheckinView(GymRequiredMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         numero = request.POST.get('numero_usuario', '').strip()
-        tipo = request.POST.get('tipo', Asistencia.ENTRADA)
+        tipo = request.POST.get('tipo') or None
         entrenamiento_id = request.POST.get('entrenamiento') or None
 
         request.session['acceso'] = self._resolver(numero, tipo, entrenamiento_id)
@@ -708,7 +732,28 @@ class CheckinView(GymRequiredMixin, TemplateView):
         if cliente.es_staff:
             return self._veredicto_staff(cliente)
 
-        asistencia = self._registrar(cliente, tipo, entrenamiento_id)
+        if tipo is None and self.gym.checada_alterna:
+            asistencia = self._checada_alterna(cliente, self.REPETIDA, entrenamiento_id)
+            if asistencia.tipo == Asistencia.SALIDA:
+                hora = timezone.localtime(asistencia.fecha_hora).strftime('%H:%M')
+                # De salida no hay nada que revisar ni que elegir.
+                return {
+                    'estado': 'ok',
+                    'salida': True,
+                    'cliente_id': cliente.pk,
+                    'asistencia_id': asistencia.pk,
+                    'nombre': cliente.nombre,
+                    'numero': cliente.numero_usuario,
+                    'foto': cliente.foto.url if cliente.foto else '',
+                    'inicial': cliente.nombre[:1].upper(),
+                    'tipo': asistencia.get_tipo_display(),
+                    'hora': hora,
+                    'titulo': 'Hasta luego',
+                    'mensaje': f'Salida registrada a las {hora}.',
+                    'detalle': 'Gracias por venir.',
+                }
+        else:
+            asistencia = self._registrar(cliente, tipo, entrenamiento_id)
         vigente = cliente.membresia_vigente
         base = {
             'cliente_id': cliente.pk,
@@ -759,25 +804,8 @@ class CheckinView(GymRequiredMixin, TemplateView):
         irse: si su ultima de hoy fue una entrada, esta es la salida. Asi no
         hay que elegir nada en la pantalla y el reporte de horas sale solo.
         """
-        with transaction.atomic():
-            self._bloquear(cliente)
-            ultima = (
-                cliente.asistencias.filter(fecha_hora__date=timezone.localdate())
-                .order_by('-fecha_hora')
-                .first()
-            )
-            if ultima and ultima.fecha_hora >= timezone.now() - self.REPETIDA_STAFF:
-                # Doble toque: sin esto la segunda checada lo daba por ido
-                # un segundo despues de llegar.
-                asistencia = ultima
-                tipo = ultima.tipo
-            else:
-                tipo = (
-                    Asistencia.SALIDA
-                    if ultima and ultima.tipo == Asistencia.ENTRADA
-                    else Asistencia.ENTRADA
-                )
-                asistencia = self._registrar(cliente, tipo, None)
+        asistencia = self._checada_alterna(cliente, self.REPETIDA_STAFF)
+        tipo = asistencia.tipo
         hora = timezone.localtime(asistencia.fecha_hora).strftime('%H:%M')
         llega = tipo == Asistencia.ENTRADA
         return {
@@ -808,6 +836,32 @@ class CheckinView(GymRequiredMixin, TemplateView):
     #: Al staff la misma checada le sirve para llegar y para irse: con una
     #: ventana mas corta, el que sale rapido a algo si queda registrado.
     REPETIDA_STAFF = timedelta(minutes=2)
+
+    def _checada_alterna(self, cliente, ventana, entrenamiento_id=None):
+        """
+        Una sola checada para llegar y para irse: si la ultima de hoy fue
+        entrada, esta es la salida. Dentro de `ventana` es un toque repetido y
+        se devuelve la misma, o la segunda lo daba por ido un segundo despues
+        de llegar.
+        """
+        with transaction.atomic():
+            self._bloquear(cliente)
+            ultima = (
+                cliente.asistencias.filter(fecha_hora__date=timezone.localdate())
+                .order_by('-fecha_hora')
+                .first()
+            )
+            if ultima and ultima.fecha_hora >= timezone.now() - ventana:
+                if (
+                    entrenamiento_id
+                    and ultima.tipo == Asistencia.ENTRADA
+                    and not ultima.entrenamiento_id
+                ):
+                    return self._registrar(cliente, Asistencia.ENTRADA, entrenamiento_id)
+                return ultima
+            if ultima and ultima.tipo == Asistencia.ENTRADA:
+                return self._registrar(cliente, Asistencia.SALIDA, None)
+            return self._registrar(cliente, Asistencia.ENTRADA, entrenamiento_id)
 
     @staticmethod
     def _bloquear(cliente):
@@ -1093,7 +1147,7 @@ class CheckinRostroView(CheckinView):
     """
 
     def post(self, request, *args, **kwargs):
-        tipo = request.POST.get('tipo', Asistencia.ENTRADA)
+        tipo = request.POST.get('tipo') or None
         request.session['acceso'] = self._resolver_rostro(tipo)
         return redirect('clientes:checkin')
 
@@ -1144,7 +1198,7 @@ class CheckinHuellaView(CheckinView):
     """
 
     def post(self, request, *args, **kwargs):
-        tipo = request.POST.get('tipo', Asistencia.ENTRADA)
+        tipo = request.POST.get('tipo') or None
         request.session['acceso'] = self._resolver_huella(tipo)
         return redirect('clientes:checkin')
 

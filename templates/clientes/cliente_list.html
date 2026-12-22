@@ -21,6 +21,7 @@
         </option>
       {% endfor %}
     </select>
+    <input type="hidden" name="orden" value="{{ orden }}">
     <button type="submit" class="btn">Buscar</button>
     {% if q or estado %}
       <a href="{% url 'clientes:cliente_list' %}" class="btn">Limpiar</a>
@@ -32,9 +33,23 @@
 <div class="o-tabla-caja">
   <table class="o-lista">
     <thead>
+      {% comment %}
+      Tocar un titulo ordena por esa columna; tocarlo otra vez invierte el
+      orden. El registro abre con los mas nuevos arriba, que es lo que se busca.
+      {% endcomment %}
       <tr>
-        <th>Numero</th><th>Nombre</th><th>Telefono</th>
-        <th>Sucursal</th><th>Membresia</th><th class="acciones"></th>
+        <th><a class="orden{% if orden == 'numero' or orden == '-numero' %} activo{% endif %}"
+               href="?q={{ q|urlencode }}&estado={{ estado }}&orden={% if orden == 'numero' %}-numero{% else %}numero{% endif %}">
+          Numero{% if orden == 'numero' %} &uarr;{% elif orden == '-numero' %} &darr;{% endif %}</a></th>
+        <th><a class="orden{% if orden == 'nombre' or orden == '-nombre' %} activo{% endif %}"
+               href="?q={{ q|urlencode }}&estado={{ estado }}&orden={% if orden == 'nombre' %}-nombre{% else %}nombre{% endif %}">
+          Nombre{% if orden == 'nombre' %} &uarr;{% elif orden == '-nombre' %} &darr;{% endif %}</a></th>
+        <th>Telefono</th>
+        <th>Sucursal</th><th>Membresia</th>
+        <th><a class="orden{% if orden == 'registro' or orden == '-registro' %} activo{% endif %}"
+               href="?q={{ q|urlencode }}&estado={{ estado }}&orden={% if orden == '-registro' %}registro{% else %}-registro{% endif %}">
+          Registro{% if orden == 'registro' %} &uarr;{% elif orden == '-registro' %} &darr;{% endif %}</a></th>
+        <th class="acciones"></th>
       </tr>
     </thead>
     <tbody>
@@ -76,6 +91,10 @@
               </div>
             {% endif %}
           </td>
+          <td class="texto-tenue registro-fecha" title="{% if cliente.registrado_por %}Lo registro {{ cliente.registrado_por }}{% endif %}">
+            {{ cliente.created_at|date:'d/m/Y' }}<br>
+            <small>{{ cliente.created_at|date:'H:i' }}</small>
+          </td>
           {% comment %}
           Solo dos: vender, que es lo que deja dinero, y abrir la ficha. Editar
           y dar de baja se hacen dentro, que es donde se ve a quien le pegan.
@@ -92,7 +111,7 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="6" class="vacio">Sin clientes.</td></tr>
+        <tr><td colspan="7" class="vacio">Sin clientes.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -101,11 +120,11 @@
 {% if is_paginated %}
   <div class="o-paginacion">
     {% if page_obj.has_previous %}
-      <a href="?q={{ q }}&estado={{ estado }}&page={{ page_obj.previous_page_number }}" class="btn">Anterior</a>
+      <a href="?q={{ q|urlencode }}&estado={{ estado }}&orden={{ orden }}&page={{ page_obj.previous_page_number }}" class="btn">Anterior</a>
     {% endif %}
     <span>Pagina {{ page_obj.number }} de {{ paginator.num_pages }}</span>
     {% if page_obj.has_next %}
-      <a href="?q={{ q }}&estado={{ estado }}&page={{ page_obj.next_page_number }}" class="btn">Siguiente</a>
+      <a href="?q={{ q|urlencode }}&estado={{ estado }}&orden={{ orden }}&page={{ page_obj.next_page_number }}" class="btn">Siguiente</a>
     {% endif %}
   </div>
 {% endif %}
