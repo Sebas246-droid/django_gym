@@ -759,17 +759,25 @@ class CheckinView(GymRequiredMixin, TemplateView):
         irse: si su ultima de hoy fue una entrada, esta es la salida. Asi no
         hay que elegir nada en la pantalla y el reporte de horas sale solo.
         """
-        ultima = (
-            cliente.asistencias.filter(fecha_hora__date=timezone.localdate())
-            .order_by('-fecha_hora')
-            .first()
-        )
-        tipo = (
-            Asistencia.SALIDA
-            if ultima and ultima.tipo == Asistencia.ENTRADA
-            else Asistencia.ENTRADA
-        )
-        asistencia = self._registrar(cliente, tipo, None)
+        with transaction.atomic():
+            self._bloquear(cliente)
+            ultima = (
+                cliente.asistencias.filter(fecha_hora__date=timezone.localdate())
+                .order_by('-fecha_hora')
+                .first()
+            )
+            if ultima and ultima.fecha_hora >= timezone.now() - self.REPETIDA_STAFF:
+                # Doble toque: sin esto la segunda checada lo daba por ido
+                # un segundo despues de llegar.
+                asistencia = ultima
+                tipo = ultima.tipo
+            else:
+                tipo = (
+                    Asistencia.SALIDA
+                    if ultima and ultima.tipo == Asistencia.ENTRADA
+                    else Asistencia.ENTRADA
+                )
+                asistencia = self._registrar(cliente, tipo, None)
         hora = timezone.localtime(asistencia.fecha_hora).strftime('%H:%M')
         llega = tipo == Asistencia.ENTRADA
         return {
@@ -792,6 +800,24 @@ class CheckinView(GymRequiredMixin, TemplateView):
             ),
         }
 
+    #: Lo que se tarda en volver a checar sin que sea otra visita. El kiosco
+    #: recibia el mismo acceso dos y tres veces: doble toque, el rostro que
+    #: reconoce varias veces seguidas, o quien vuelve a teclear porque no vio
+    #: la pantalla. Cada uno quedaba como una entrada mas en el historial.
+    REPETIDA = timedelta(minutes=5)
+    #: Al staff la misma checada le sirve para llegar y para irse: con una
+    #: ventana mas corta, el que sale rapido a algo si queda registrado.
+    REPETIDA_STAFF = timedelta(minutes=2)
+
+    @staticmethod
+    def _bloquear(cliente):
+        """
+        Dos peticiones del mismo socio llegaban con medio segundo de
+        diferencia y las dos veian que no habia entrada reciente. Bloquear su
+        renglon las pone en fila: la segunda ya ve la que hizo la primera.
+        """
+        Cliente.objects.select_for_update().filter(pk=cliente.pk).first()
+
     def _registrar(self, cliente, tipo, entrenamiento_id):
         entrenamiento = None
         if entrenamiento_id:
@@ -800,6 +826,23 @@ class CheckinView(GymRequiredMixin, TemplateView):
             ).first()
         if tipo not in dict(Asistencia.TIPOS):
             tipo = Asistencia.ENTRADA
+        with transaction.atomic():
+            self._bloquear(cliente)
+            reciente = (
+                cliente.asistencias.filter(
+                    tipo=tipo, fecha_hora__gte=timezone.now() - self.REPETIDA
+                )
+                .order_by('-fecha_hora')
+                .first()
+            )
+            if reciente is not None:
+                if entrenamiento and not reciente.entrenamiento_id:
+                    reciente.entrenamiento = entrenamiento
+                    reciente.save(update_fields=['entrenamiento', 'updated_at'])
+                return reciente
+            return self._crear_asistencia(cliente, tipo, entrenamiento)
+
+    def _crear_asistencia(self, cliente, tipo, entrenamiento):
         return Asistencia.objects.create(
             gym=self.gym,
             sucursal=self.request.user.sucursal or cliente.sucursal,

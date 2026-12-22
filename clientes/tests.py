@@ -1665,12 +1665,20 @@ class StaffTest(BaseGymTest):
         primera = self.checar(self.empleado.numero_usuario)
         self.assertEqual(primera['estado'], 'ok')
         self.assertEqual(primera['titulo'], 'Bienvenido')
+        # Se va horas despues, no al segundo.
+        self.empleado.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=3))
         segunda = self.checar(self.empleado.numero_usuario)
         self.assertEqual(segunda['titulo'], 'Hasta luego')
         tipos = list(
             self.empleado.asistencias.order_by('fecha_hora').values_list('tipo', flat=True)
         )
         self.assertEqual(tipos, [Asistencia.ENTRADA, Asistencia.SALIDA])
+
+    def test_doble_toque_no_lo_da_por_ido(self):
+        self.checar(self.empleado.numero_usuario)
+        segunda = self.checar(self.empleado.numero_usuario)
+        self.assertEqual(segunda['titulo'], 'Bienvenido')
+        self.assertEqual(self.empleado.asistencias.count(), 1)
 
     def test_no_le_ofrece_elegir_entrenamiento(self):
         Entrenamiento.objects.create(gym=self.gym, nombre='Pierna')
@@ -2066,3 +2074,52 @@ class CorregirDesdeElCorteTest(BaseGymTest):
             'volver': 'https://malo.example.com/',
         })
         self.assertRedirects(respuesta, reverse('clientes:clientemembresia_list'))
+
+
+class AccesoRepetidoTest(BaseGymTest):
+    """El mismo acceso llegaba dos y tres veces y llenaba el historial."""
+
+    def setUp(self):
+        super().setUp()
+        self.socio = self.crear_cliente('Marina Lopez')
+        self.vender_membresia(self.socio, timezone.localdate())
+
+    def checar(self, **extra):
+        self.client.post(
+            reverse('clientes:checkin'),
+            {'numero_usuario': self.socio.numero_usuario} | extra,
+        )
+        return self.client.get(reverse('clientes:checkin')).context['resultado']
+
+    def test_tres_toques_seguidos_son_una_sola_entrada(self):
+        primera = self.checar()
+        self.checar()
+        tercera = self.checar()
+        self.assertEqual(self.socio.asistencias.count(), 1)
+        # La pantalla dice lo mismo: pasa, sin error.
+        self.assertEqual(tercera['estado'], primera['estado'])
+        self.assertEqual(tercera['asistencia_id'], primera['asistencia_id'])
+
+    def test_si_vuelve_mas_tarde_si_cuenta(self):
+        self.checar()
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=10))
+        self.checar()
+        self.assertEqual(self.socio.asistencias.count(), 2)
+
+    def test_la_repetida_se_queda_con_el_entrenamiento_elegido(self):
+        pierna = Entrenamiento.objects.create(gym=self.gym, nombre='Pierna')
+        self.checar()
+        self.checar(entrenamiento=str(pierna.pk))
+        asistencia = self.socio.asistencias.get()
+        self.assertEqual(asistencia.entrenamiento, pierna)
+
+    def test_una_salida_no_se_confunde_con_la_entrada(self):
+        self.checar()
+        self.checar(tipo=Asistencia.SALIDA)
+        self.assertEqual(self.socio.asistencias.count(), 2)
+
+    def test_desde_la_ficha_tampoco_duplica(self):
+        url = reverse('clientes:asistencia_registrar', args=[self.socio.pk])
+        self.client.post(url)
+        self.client.post(url)
+        self.assertEqual(self.socio.asistencias.count(), 1)
