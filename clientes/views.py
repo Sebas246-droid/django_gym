@@ -625,7 +625,7 @@ class CheckinView(GymRequiredMixin, TemplateView):
         # gimnasio sin lector no debe salir nada.
         # El boton de rostro solo aparece si alguien lo tiene enrolado: en un
         # gimnasio que no lo usa no debe salir nada.
-        ctx['hay_rostros'] = Rostro.objects.filter(
+        ctx['hay_rostros'] = self.gym.acceso_rostro and Rostro.objects.filter(
             gym=self.gym, activo=True, cliente__activo=True
         ).exists()
 
@@ -1068,6 +1068,21 @@ class RostroBorrarView(GymRequiredMixin, View):
         return redirect('clientes:cliente_detail', pk=pk)
 
 
+class AccesoRostroInterruptorView(AdminRequiredMixin, GymRequiredMixin, View):
+    """Prende o apaga la entrada por rostro de todo el gimnasio."""
+
+    def post(self, request):
+        gym = self.gym
+        gym.acceso_rostro = request.POST.get('encender') == '1'
+        gym.save(update_fields=['acceso_rostro'])
+        messages.success(
+            request,
+            'Reconocimiento facial encendido.' if gym.acceso_rostro
+            else 'Reconocimiento facial apagado: el acceso es solo con el numero.',
+        )
+        return redirect('clientes:asistencia_list')
+
+
 class CheckinRostroView(CheckinView):
     """
     Entrada por rostro: el mismo kiosco, sin teclear el numero.
@@ -1083,6 +1098,13 @@ class CheckinRostroView(CheckinView):
         return redirect('clientes:checkin')
 
     def _resolver_rostro(self, tipo):
+        if not self.gym.acceso_rostro:
+            # Una pantalla que se quedo abierta de antes sigue mandando caras.
+            return {
+                'estado': 'invalido',
+                'titulo': 'Reconocimiento facial apagado',
+                'mensaje': 'Teclea tu numero para entrar.',
+            }
         try:
             descriptor = rostros.limpiar(
                 json.loads(self.request.POST.get('descriptor', 'null'))

@@ -101,6 +101,11 @@ urlpatterns = [
         'acceso/rostro/', views.CheckinRostroView.as_view(), name='checkin_rostro'
     ),
     path(
+        'acceso/rostro/interruptor/',
+        views.AccesoRostroInterruptorView.as_view(),
+        name='acceso_rostro_interruptor',
+    ),
+    path(
         'acceso/huella/', views.CheckinHuellaView.as_view(), name='checkin_huella'
     ),
     path(

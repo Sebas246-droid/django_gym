@@ -5,10 +5,29 @@
 {% block encabezado %}Historial de asistencias{% endblock %}
 
 {% block acciones %}
+  {% if es_admin %}
+    {% comment %}Uno por gimnasio: apagado, el kiosco no prende la camara.{% endcomment %}
+    <form method="post" action="{% url 'clientes:acceso_rostro_interruptor' %}">
+      {% csrf_token %}
+      {% if request.user.gym.acceso_rostro %}
+        <input type="hidden" name="encender" value="0">
+        <button type="submit" class="btn">Apagar reconocimiento facial</button>
+      {% else %}
+        <input type="hidden" name="encender" value="1">
+        <button type="submit" class="btn">Encender reconocimiento facial</button>
+      {% endif %}
+    </form>
+  {% endif %}
   <a href="{% url 'clientes:checkin' %}" class="btn btn-primario">Registrar acceso</a>
 {% endblock %}
 
 {% block content %}
+{% if not request.user.gym.acceso_rostro %}
+  <p class="texto-tenue" style="margin-top:0">
+    <span class="pill pill-mini pill-gris">Reconocimiento facial apagado</span>
+    El acceso es solo con el numero de socio.
+  </p>
+{% endif %}
 <div class="o-tabla-caja">
   <table class="o-lista">
     <thead>

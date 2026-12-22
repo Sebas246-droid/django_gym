@@ -117,6 +117,12 @@ class Gym(TimeStampedModel):
     sitio_publico = models.BooleanField(
         default=True, help_text='Muestra la pagina publica del gimnasio.'
     )
+    #: Apagado, el kiosco no prende la camara y entra solo con el numero (o la
+    #: huella). Los rostros enrolados no se borran: al volver a prenderlo
+    #: siguen funcionando.
+    acceso_rostro = models.BooleanField(
+        'Entrar con reconocimiento facial', default=True, db_default=True
+    )
 
     objects = ActivoQuerySet.as_manager()
 

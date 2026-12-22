@@ -123,6 +123,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
     {% endif %}
     {% endwith %}
 
+    {% if request.user.gym.acceso_rostro %}
     <h3>Entrar con el rostro</h3>
     {% if cliente.rostros.exists %}
       <p class="texto-tenue mt0" style="font-size:12px">
@@ -147,6 +148,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
       <a href="{% url 'clientes:rostro_enrolar' cliente.pk %}" class="btn">
         Enrolar rostro
       </a>
+    {% endif %}
     {% endif %}
   </div>
 

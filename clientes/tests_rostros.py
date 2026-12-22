@@ -258,3 +258,63 @@ class EntrarConRostroTest(BaseRostroTest):
 
         self.assertEqual(resultado['estado'], 'invalido')
         self.assertIn('luz', resultado['mensaje'])
+
+
+class ApagarRostroTest(BaseRostroTest):
+    """Un gimnasio puede apagar la entrada por rostro sin borrar a nadie."""
+
+    def setUp(self):
+        super().setUp()
+        self.socio = self.crear_socio('Ana Torres')
+        self.enrolar(self.socio, 'ana')
+
+    def apagar(self):
+        return self.client.post(
+            reverse('clientes:acceso_rostro_interruptor'), {'encender': '0'}
+        )
+
+    def test_apagado_el_kiosco_no_prende_la_camara(self):
+        self.assertTrue(self.client.get(reverse('clientes:checkin')).context['hay_rostros'])
+        self.apagar()
+        self.gym.refresh_from_db()
+        self.assertFalse(self.gym.acceso_rostro)
+        respuesta = self.client.get(reverse('clientes:checkin'))
+        self.assertFalse(respuesta.context['hay_rostros'])
+        self.assertNotContains(respuesta, 'js/rostro.js')
+
+    def test_apagado_una_cara_no_registra_entrada(self):
+        self.apagar()
+        self.client.post(
+            reverse('clientes:checkin_rostro'),
+            {'descriptor': json.dumps(cara('ana', ruido=0.01))},
+        )
+        self.assertFalse(Asistencia.objects.filter(cliente=self.socio).exists())
+        resultado = self.client.get(reverse('clientes:checkin')).context['resultado']
+        self.assertEqual(resultado['titulo'], 'Reconocimiento facial apagado')
+
+    def test_los_rostros_no_se_borran_y_se_puede_volver_a_prender(self):
+        self.apagar()
+        self.assertEqual(self.socio.rostros.count(), 3)
+        self.client.post(
+            reverse('clientes:acceso_rostro_interruptor'), {'encender': '1'}
+        )
+        self.assertTrue(self.client.get(reverse('clientes:checkin')).context['hay_rostros'])
+
+    def test_el_historial_muestra_el_boton(self):
+        respuesta = self.client.get(reverse('clientes:asistencia_list'))
+        self.assertContains(respuesta, 'Apagar reconocimiento facial')
+        self.apagar()
+        respuesta = self.client.get(reverse('clientes:asistencia_list'))
+        self.assertContains(respuesta, 'Encender reconocimiento facial')
+        self.assertContains(respuesta, 'Reconocimiento facial apagado')
+
+    def test_recepcion_no_lo_puede_apagar(self):
+        recepcion = User.objects.create_user(
+            username='solo-recepcion', password='pass12345',
+            gym=self.gym, sucursal=self.sucursal,
+        )
+        self.client.force_login(recepcion)
+        respuesta = self.apagar()
+        self.assertEqual(respuesta.status_code, 403)
+        self.gym.refresh_from_db()
+        self.assertTrue(self.gym.acceso_rostro)
