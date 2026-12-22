@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -199,6 +200,28 @@ class Cliente(GymModel):
         if not self.telefono:
             faltan.append('Sin telefono')
         return faltan
+
+    @classmethod
+    def con_telefono(cls, gym, telefono, excluir=None):
+        """
+        Los socios activos que ya tienen ese telefono.
+
+        Se comparan solo los digitos y los ultimos diez, que es el numero sin
+        lada de pais: las fichas viejas se capturaron con espacios o guiones,
+        y "+52 55 1234 5678" es el mismo telefono que "5512345678".
+        """
+        digitos = re.sub(r'\D', '', telefono or '')[-10:]
+        if len(digitos) < 7:
+            return []
+        candidatos = cls.objects.filter(
+            gym=gym, activo=True, telefono__endswith=digitos[-4:]
+        ).order_by('nombre')
+        if excluir:
+            candidatos = candidatos.exclude(pk=excluir)
+        return [
+            c for c in candidatos
+            if re.sub(r'\D', '', c.telefono)[-10:] == digitos
+        ]
 
     #: Lo mismo que `faltantes`, como filtro de base de datos.
     INCOMPLETO = (

@@ -1,0 +1,17 @@
+{% comment %}
+El telefono que se capturo ya es de otro socio. Lo normal es que sea la misma
+persona que vuelve: se le ofrece su ficha en vez de inscribirlo dos veces.
+{% endcomment %}
+<div class="aviso-telefono">
+  <strong>Este telefono ya esta registrado</strong>
+  {% for c in socios %}
+    <div class="aviso-telefono-socio">
+      <a href="{% url 'clientes:cliente_detail' c.pk %}">{{ c.nombre }}</a>
+      <span class="texto-tenue">#{{ c.numero_usuario }}</span>
+      <span class="aviso-telefono-botones">
+        <a href="{% url 'clientes:cliente_update' c.pk %}" class="btn btn-mini">Editar datos</a>
+        <a href="{% url 'clientes:clientemembresia_create' %}?cliente={{ c.pk }}" class="btn btn-mini">Vender membresia</a>
+      </span>
+    </div>
+  {% endfor %}
+</div>

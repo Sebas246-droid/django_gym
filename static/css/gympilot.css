@@ -1690,3 +1690,27 @@ table.o-lista tbody tr:hover .enlace-ficha { color: var(--acento); }
 /* Metodo y quien cobro: dos datos cortos que no deben partirse en tres lineas */
 .celda-cobro { white-space: nowrap; }
 .celda-cobro small { display: block; font-size: 11.5px; }
+
+/* --- Telefono ya registrado ---------------------------------------------- */
+
+/* Aviso al dar de alta: quien vuelve no se inscribe dos veces. */
+.aviso-telefono {
+  margin: 8px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid #F1D48A;
+  background: #FFF8E6;
+  border-radius: var(--r);
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aviso-telefono[hidden] { display: none; }
+.aviso-telefono-socio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.aviso-telefono-socio > a { font-weight: 600; color: var(--tinta); }
+.aviso-telefono-botones { display: flex; gap: 6px; margin-left: auto; }

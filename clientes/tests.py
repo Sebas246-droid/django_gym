@@ -1896,9 +1896,45 @@ class NoDuplicarClienteTest(BaseGymTest):
         self.assertContains(respuesta, 'ya esta registrado con ese telefono')
         self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 1)
 
-    def test_un_hermano_con_el_mismo_telefono_si(self):
-        self.alta('Mateo Perez', '5578973644')
+    def test_un_hermano_con_el_mismo_telefono_si_marcando_la_casilla(self):
+        # Primero pregunta: lo normal es que sea la misma persona que vuelve.
+        respuesta = self.alta('Mateo Perez', '5578973644')
+        self.assertContains(respuesta, 'Este telefono ya esta registrado')
+        self.assertContains(respuesta, 'Vender membresia')
+        self.assertContains(respuesta, 'name="otra_persona"')
+        self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 1)
+        self.client.post(reverse('clientes:cliente_create'), {
+            'nombre': 'Mateo Perez', 'sucursal': self.sucursal.pk,
+            'telefono': '5578973644', 'otra_persona': 'on',
+        })
         self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 2)
+
+    def test_sin_telefono_repetido_no_aparece_la_casilla(self):
+        respuesta = self.client.get(reverse('clientes:cliente_create'))
+        self.assertNotContains(respuesta, 'name="otra_persona"')
+        self.assertContains(respuesta, 'data-telefono-registrado')
+        self.alta('Otro Socio', '5511112222')
+        self.assertTrue(Cliente.objects.filter(nombre='Otro Socio').exists())
+
+    def test_busqueda_por_telefono_compara_solo_digitos(self):
+        Cliente.objects.filter(pk=self.existente.pk).update(telefono='55 7897-3644')
+        url = reverse('clientes:cliente_por_telefono')
+        datos = self.client.get(url, {'tel': '+52 5578973644'}).json()
+        self.assertEqual([s['nombre'] for s in datos['socios']], ['Luz Elena Perez'])
+        self.assertIn(f'?cliente={self.existente.pk}', datos['socios'][0]['vender'])
+        self.assertEqual(self.client.get(url, {'tel': '5500000000'}).json()['socios'], [])
+        # Editando su propia ficha no se avisa de si mismo.
+        datos = self.client.get(url, {'tel': '5578973644', 'excluir': self.existente.pk}).json()
+        self.assertEqual(datos['socios'], [])
+
+    def test_no_ve_socios_de_otro_gimnasio(self):
+        from core.models import Gym
+        otro = Gym.objects.create(nombre='Otro gym', slug='otro-gym-tel', plan=self.gym.plan)
+        Cliente.objects.filter(pk=self.existente.pk).update(gym=otro)
+        datos = self.client.get(
+            reverse('clientes:cliente_por_telefono'), {'tel': '5578973644'}
+        ).json()
+        self.assertEqual(datos['socios'], [])
 
     def test_editar_su_propia_ficha_no_choca_consigo(self):
         respuesta = self.client.post(

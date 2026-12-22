@@ -11,6 +11,9 @@
     {% if form.non_field_errors %}
       <div class="o-mensaje error">{{ form.non_field_errors }}</div>
     {% endif %}
+    {% if form.telefono_repetido %}
+      {% include 'clientes/_telefono_repetido.html' with socios=form.telefono_repetido %}
+    {% endif %}
     {% for campo in form %}
       {% include 'core/_campo.html' %}
     {% endfor %}

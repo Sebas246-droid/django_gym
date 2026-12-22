@@ -2,6 +2,7 @@ import re
 from datetime import timedelta
 
 from django import forms
+from django.urls import reverse
 from django.utils import timezone
 
 from clientes.models import (
@@ -67,10 +68,33 @@ class ClienteForm(GymModelForm):
             ),
         }
 
+    #: Solo aparece cuando el telefono ya es de otro socio: un papa inscribe a
+    #: sus hijos con su numero, y eso no es un error.
+    otra_persona = forms.BooleanField(
+        required=False,
+        label='Es otra persona con el mismo telefono (por ejemplo, un familiar)',
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         teclado_numerico(self.fields['telefono'])
         teclado_numerico(self.fields['telefono_contacto_emergencia'])
+        # Al teclear el telefono se avisa al momento si ya es de alguien, con
+        # botones para ir a su ficha en vez de inscribirlo dos veces.
+        self.fields['telefono'].widget.attrs['data-telefono-registrado'] = reverse(
+            'clientes:cliente_por_telefono'
+        )
+        if self.instance.pk:
+            self.fields['telefono'].widget.attrs['data-excluir'] = self.instance.pk
+        #: Socios que ya tienen el telefono capturado. Solo en altas: editar la
+        #: ficha de quien ya esta no tiene por que preguntar.
+        self.telefono_repetido = []
+        if self.is_bound and not self.instance.pk and self.gym is not None:
+            self.telefono_repetido = Cliente.con_telefono(
+                self.gym, self.data.get('telefono')
+            )
+        if not self.telefono_repetido:
+            del self.fields['otra_persona']
         # Bloqueado: se ve, pero no se edita. Un campo deshabilitado ademas
         # ignora lo que llegue en el POST, asi que tampoco se cambia a mano
         # armando la peticion. Cambiarlo tumbaria la credencial ya entregada.
@@ -88,6 +112,12 @@ class ClienteForm(GymModelForm):
     def clean(self):
         datos = super().clean()
         self._no_duplicar(datos)
+        if self.telefono_repetido and not datos.get('otra_persona'):
+            raise forms.ValidationError(
+                'Ese telefono ya esta registrado. Si es la misma persona, '
+                'edita sus datos o vendele la membresia desde su ficha; si es '
+                'otra, marca la casilla de abajo.'
+            )
         return datos
 
     def _no_duplicar(self, datos):

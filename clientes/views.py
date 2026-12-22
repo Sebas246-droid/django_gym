@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -182,6 +182,31 @@ class ClienteCreateView(GymFormMixin, CreateView):
             return redirect('clientes:cliente_list')
         form.instance.registrado_por = self.request.user
         return super().form_valid(form)
+
+
+class ClientePorTelefonoView(GymRequiredMixin, View):
+    """
+    Quien ya tiene ese telefono. Lo pregunta el formulario de alta mientras se
+    teclea, para ofrecer su ficha antes de que se inscriba a alguien dos veces.
+    """
+
+    def get(self, request):
+        socios = Cliente.con_telefono(
+            self.gym, request.GET.get('tel'), excluir=request.GET.get('excluir') or None
+        )
+        vender = reverse('clientes:clientemembresia_create')
+        return JsonResponse({
+            'socios': [
+                {
+                    'nombre': c.nombre,
+                    'numero': c.numero_usuario,
+                    'ficha': reverse('clientes:cliente_detail', args=[c.pk]),
+                    'editar': reverse('clientes:cliente_update', args=[c.pk]),
+                    'vender': f'{vender}?cliente={c.pk}',
+                }
+                for c in socios[:5]
+            ]
+        })
 
 
 class ClienteUpdateView(GymFormMixin, UpdateView):
