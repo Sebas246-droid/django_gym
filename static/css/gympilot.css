@@ -1484,13 +1484,23 @@ table.o-lista .inactiva td { opacity: .5; }
   margin-bottom: 9px;
   border-radius: var(--r);
   overflow: hidden;
-  background: var(--lienzo);
+  background: #fff;
   border: 1px solid var(--borde);
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.producto .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Entera, sin recortar: las fotos de producto vienen de todos tamanos (una
+   botella alta, una caja ancha) y recortadas se perdia la mitad. Sobre blanco,
+   que es el fondo de casi todas las fotos de catalogo. */
+.producto .foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+  box-sizing: border-box;
+  display: block;
+}
 .producto .foto .inicial {
   font-size: 26px;
   font-weight: 600;
@@ -1505,7 +1515,15 @@ table.o-lista .inactiva td { opacity: .5; }
   color: var(--tinta-3);
 }
 .producto .nombre { font-size: 14.5px; font-weight: 570; line-height: 1.35; }
-.producto .marca { font-size: 12.5px; color: var(--tinta-3); }
+/* .marca tambien es el logo de la barra lateral: se anula su relleno y su flex. */
+.producto .marca {
+  display: block;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 450;
+  letter-spacing: 0;
+  color: var(--tinta-3);
+}
 .producto .pie {
   margin-top: auto;
   padding-top: 12px;
