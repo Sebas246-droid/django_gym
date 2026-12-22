@@ -126,6 +126,9 @@ class VentaListView(GymQuerysetMixin, ListView):
                 'importe': cm.cobrado_al_vender,
                 'enlace': reverse('clientes:cliente_detail', args=[cm.cliente_id]),
                 'enlace_texto': 'Ficha',
+                # Corregir precio, forma de pago o lo que entrego, sin tener
+                # que ir a buscar la venta a la ficha del socio.
+                'corregir': reverse('clientes:clientemembresia_update', args=[cm.pk]),
             })
 
         abonos = Abono.cobrados_en(

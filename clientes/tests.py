@@ -1985,3 +1985,48 @@ class CorteExcelRangoTest(BaseGymTest):
         respuesta = self.client.get(reverse('ventas:venta_list'))
         self.assertContains(respuesta, 'name="desde"')
         self.assertContains(respuesta, 'name="hasta"')
+
+
+class CorregirDesdeElCorteTest(BaseGymTest):
+    def test_el_corte_ofrece_corregir_y_regresa_al_corte(self):
+        cliente = self.crear_cliente('Marina Lopez')
+        self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': str(cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+            'anticipo': '500',
+        })
+        venta = ClienteMembresia.objects.get(cliente=cliente)
+        corte = reverse('ventas:venta_list')
+        editar = reverse('clientes:clientemembresia_update', args=[venta.pk])
+        self.assertContains(self.client.get(corte), editar)
+
+        pantalla = self.client.get(editar, {'volver': corte})
+        self.assertContains(pantalla, f'name="volver" value="{corte}"')
+
+        respuesta = self.client.post(editar, {
+            'cliente': str(cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': venta.inicio.isoformat(),
+            'metodo_pago': 'transferencia',
+            'anticipo': '300',
+            'volver': corte,
+        })
+        self.assertRedirects(respuesta, corte)
+        venta.refresh_from_db()
+        self.assertEqual(venta.metodo_pago, 'transferencia')
+        self.assertEqual(venta.anticipo, 300)
+
+    def test_no_regresa_a_otro_sitio(self):
+        cliente = self.crear_cliente('Otra')
+        venta = self.vender_membresia(cliente, timezone.localdate())
+        editar = reverse('clientes:clientemembresia_update', args=[venta.pk])
+        respuesta = self.client.post(editar, {
+            'cliente': str(cliente.pk),
+            'membresia': self.membresia.pk,
+            'inicio': venta.inicio.isoformat(),
+            'metodo_pago': 'efectivo',
+            'volver': 'https://malo.example.com/',
+        })
+        self.assertRedirects(respuesta, reverse('clientes:clientemembresia_list'))

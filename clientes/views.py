@@ -354,6 +354,29 @@ class ClienteMembresiaUpdateView(GymFormMixin, UpdateView):
         # Una cancelada ya no se edita: primero habria que reactivarla.
         return super().get_queryset().exclude(estado='cancelada')
 
+    def _volver(self):
+        """
+        A donde regresar: la pantalla desde la que se vino a corregir, si es
+        de este sitio. Sin eso, quien corrige desde el corte del dia terminaba
+        en otra lista y tenia que volver a buscar el dia.
+        """
+        destino = self.request.POST.get('volver') or self.request.GET.get('volver')
+        if destino and url_has_allowed_host_and_scheme(
+            destino,
+            allowed_hosts={self.request.get_host()},
+            require_https=self.request.is_secure(),
+        ):
+            return destino
+        return None
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['volver'] = self._volver()
+        return ctx
+
+    def get_success_url(self):
+        return self._volver() or super().get_success_url()
+
 
 class ClienteMembresiaCancelarView(GymRequiredMixin, View):
     """

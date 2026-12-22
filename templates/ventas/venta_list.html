@@ -134,6 +134,10 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
           <td class="texto-tenue">{{ c.metodo }}</td>
           <td class="num"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
           <td class="acciones">
+            {% if c.corregir %}
+              <a href="{{ c.corregir }}?volver={{ request.get_full_path|urlencode }}"
+                 class="btn-enlace">Corregir</a>
+            {% endif %}
             <a href="{{ c.enlace }}" class="btn-enlace">{{ c.enlace_texto }}</a>
           </td>
         </tr>

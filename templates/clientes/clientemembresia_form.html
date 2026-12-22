@@ -14,6 +14,7 @@ el boton de al lado lo da de alta desde un modal, sin abandonar la venta.
 <div class="o-hoja o-hoja-angosta">
   <form method="post" enctype="multipart/form-data" class="o-form">
     {% csrf_token %}
+    {% if volver %}<input type="hidden" name="volver" value="{{ volver }}">{% endif %}
     {% if form.non_field_errors %}
       <div class="o-mensaje error">{{ form.non_field_errors }}</div>
     {% endif %}
@@ -71,7 +72,7 @@ el boton de al lado lo da de alta desde un modal, sin abandonar la venta.
 
     <div class="o-form-acciones">
       <button type="submit" class="btn btn-primario">Guardar</button>
-      <a href="{% url 'clientes:clientemembresia_list' %}" class="btn">Cancelar</a>
+      <a href="{% if volver %}{{ volver }}{% else %}{% url 'clientes:clientemembresia_list' %}{% endif %}" class="btn">Cancelar</a>
     </div>
   </form>
 </div>
