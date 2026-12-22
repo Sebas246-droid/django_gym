@@ -82,6 +82,15 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
           <tr><th>Edad</th><td><span class="pill pill-aviso">Menor de edad</span></td></tr>
         {% endif %}
         <tr><th>Sucursal</th><td>{{ cliente.sucursal }}</td></tr>
+        <tr>
+          <th>Registrado</th>
+          <td>
+            {{ cliente.created_at|date:'d/m/Y' }} a las {{ cliente.created_at|date:'H:i' }}
+            {% if cliente.registrado_por %}
+              <br><span class="texto-tenue">por {{ cliente.registrado_por }}</span>
+            {% endif %}
+          </td>
+        </tr>
       </tbody>
     </table>
 

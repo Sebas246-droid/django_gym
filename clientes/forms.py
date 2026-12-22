@@ -264,7 +264,7 @@ class ClienteMembresiaForm(GymModelForm):
             return datos
 
         if sucursal is not None:
-            datos['cliente'] = Cliente.objects.create(
+            datos['cliente'] = self.cliente_creado = Cliente.objects.create(
                 gym=self.gym,
                 sucursal=sucursal,
                 nombre=datos['cliente_nuevo_nombre'].strip(),

@@ -84,6 +84,15 @@ class Cliente(GymModel):
     foto = models.ImageField(upload_to='clientes/', blank=True, null=True)
     nombre_contacto_emergencia = models.CharField(max_length=150, blank=True)
     telefono_contacto_emergencia = models.CharField(max_length=30, blank=True)
+    # Quien lo dio de alta. La fecha y hora ya las guarda created_at; esto es
+    # el "por quien". Vacio en los socios de antes de que existiera.
+    registrado_por = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        related_name='clientes_registrados',
+        null=True,
+        blank=True,
+    )
     # Un menor no puede firmar por si mismo la carta responsiva: la firma su
     # padre, madre o tutor, y el texto lo dice asi.
     es_menor = models.BooleanField(
@@ -549,7 +558,7 @@ class ClienteMembresia(GymModel):
         )
 
     @classmethod
-    def cobradas_aparte(cls, gym, dia, sucursal=None):
+    def cobradas_aparte(cls, gym, dia, sucursal=None, hasta=None):
         """
         Las cobradas desde su propia pantalla, que son las unicas cuyo dinero
         no esta ya dentro de una Venta. Contar tambien las del punto de venta
@@ -559,8 +568,13 @@ class ClienteMembresia(GymModel):
         grabada: son cobros viejos de antes de que existiera la columna, y
         colgarselos a una sucursal cualquiera seria inventar el dato.
         """
+        # Con `hasta` es un rango de dias, para el corte de varios dias.
         qs = cls.objects.filter(
-            gym=gym, activo=True, fecha_pago__date=dia, venta_detalle__isnull=True
+            gym=gym,
+            activo=True,
+            fecha_pago__date__gte=dia,
+            fecha_pago__date__lte=hasta or dia,
+            venta_detalle__isnull=True,
         ).exclude(estado=cls.CANCELADA)
         if sucursal is not None:
             qs = qs.filter(sucursal=sucursal)
@@ -613,9 +627,11 @@ class Abono(GymModel):
         return f'Abono de {self.monto} a {self.membresia}'
 
     @classmethod
-    def cobrados_en(cls, gym, dia, sucursal=None):
-        """Los abonos que entraron ese dia, sin los de membresias canceladas."""
-        qs = cls.objects.filter(gym=gym, activo=True, fecha__date=dia).exclude(
+    def cobrados_en(cls, gym, dia, sucursal=None, hasta=None):
+        """Los abonos que entraron ese dia (o hasta `hasta`), sin cancelados."""
+        qs = cls.objects.filter(
+            gym=gym, activo=True, fecha__date__gte=dia, fecha__date__lte=hasta or dia
+        ).exclude(
             membresia__estado=ClienteMembresia.CANCELADA
         )
         if sucursal is not None:

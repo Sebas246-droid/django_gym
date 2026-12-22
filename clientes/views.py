@@ -52,7 +52,9 @@ class ClienteListView(GymQuerysetMixin, ListView):
     model = Cliente
     template_name = 'clientes/cliente_list.html'
     context_object_name = 'clientes'
-    paginate_by = 25
+    # Quince por pagina: con mas, en la tablet habia que bajar mucho y la
+    # pagina tardaba en armar las etiquetas de cada uno.
+    paginate_by = 15
 
     #: Los mismos cortes que muestra el tablero, para poder abrir la lista de
     #: quienes hay detras de cada numero.
@@ -178,6 +180,7 @@ class ClienteCreateView(GymFormMixin, CreateView):
                 f'{self.gym.plan.clientes_max} clientes.',
             )
             return redirect('clientes:cliente_list')
+        form.instance.registrado_por = self.request.user
         return super().form_valid(form)
 
 
@@ -315,6 +318,12 @@ class ClienteMembresiaCreateView(GymFormMixin, CreateView):
         # La sede queda grabada en la venta: si despues mueven de sucursal a
         # quien cobro, el historico no se reescribe solo.
         form.instance.sucursal = self.sucursal_de_trabajo
+        # El alta desde el modal la hace el formulario, que no sabe quien
+        # atiende: se completa aqui.
+        if getattr(form, 'cliente_creado', None) is not None:
+            Cliente.objects.filter(pk=form.cliente_creado.pk).update(
+                registrado_por=self.request.user
+            )
         respuesta = super().form_valid(form)
 
         anterior = getattr(form, 'encadenada_tras', None)

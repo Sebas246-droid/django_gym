@@ -12,8 +12,19 @@
 {% endblock %}
 
 {% block acciones %}
-  <a href="{% url 'ventas:corte_excel' %}?dia={{ dia|date:'Y-m-d' }}&sucursal={{ param_sucursal }}"
-     class="btn">Descargar Excel</a>
+  {% comment %}
+  El Excel puede ser de varios dias: la semana o el mes en un solo archivo.
+  Abre propuesto con el dia que se esta viendo.
+  {% endcomment %}
+  <form method="get" action="{% url 'ventas:corte_excel' %}" class="o-filtros descarga-corte">
+    <input type="hidden" name="sucursal" value="{{ param_sucursal }}">
+    <input type="date" name="desde" value="{{ dia|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
+    <span class="texto-tenue">al</span>
+    <input type="date" name="hasta" value="{{ dia|date:'Y-m-d' }}"
+           max="{{ hoy|date:'Y-m-d' }}" aria-label="Hasta">
+    <button type="submit" class="btn">Descargar Excel</button>
+  </form>
   <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Cobrar</a>
 {% endblock %}
 

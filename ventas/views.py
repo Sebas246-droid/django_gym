@@ -33,7 +33,11 @@ class VentaListView(GymQuerysetMixin, ListView):
         qs = (
             super()
             .get_queryset()
-            .filter(estado=Venta.CONFIRMADA, fecha__date=self.dia)
+            .filter(
+                estado=Venta.CONFIRMADA,
+                fecha__date__gte=self.dia,
+                fecha__date__lte=self.hasta,
+            )
             .select_related('cliente', 'sucursal', 'usuario')
             .order_by('-fecha')
         )
@@ -48,6 +52,11 @@ class VentaListView(GymQuerysetMixin, ListView):
             return datetime.strptime(self.request.GET['dia'], '%Y-%m-%d').date()
         except (KeyError, ValueError):
             return timezone.localdate()
+
+    @cached_property
+    def hasta(self):
+        """Ultimo dia del corte. En pantalla es uno solo; el Excel abre rango."""
+        return self.dia
 
     @cached_property
     def sucursal_vista(self):
@@ -96,7 +105,7 @@ class VentaListView(GymQuerysetMixin, ListView):
             })
 
         membresias = ClienteMembresia.cobradas_aparte(
-            self.gym, self.dia, self.sucursal_vista
+            self.gym, self.dia, self.sucursal_vista, hasta=self.hasta
         ).select_related('cliente', 'membresia', 'usuario')
         for cm in membresias:
             concepto = cm.membresia.nombre
@@ -115,7 +124,7 @@ class VentaListView(GymQuerysetMixin, ListView):
             })
 
         abonos = Abono.cobrados_en(
-            self.gym, self.dia, self.sucursal_vista
+            self.gym, self.dia, self.sucursal_vista, hasta=self.hasta
         ).select_related('membresia__cliente', 'membresia__membresia', 'usuario')
         for abono in abonos:
             filas.append({

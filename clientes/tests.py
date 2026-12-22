@@ -1924,3 +1924,64 @@ class NoDuplicarClienteTest(BaseGymTest):
     def test_la_pagina_carga_el_bloqueo_de_doble_envio(self):
         respuesta = self.client.get(reverse('clientes:cliente_create'))
         self.assertContains(respuesta, 'js/envio-unico.js')
+
+
+class RegistroYPaginasTest(BaseGymTest):
+    def test_la_ficha_dice_cuando_y_quien_lo_registro(self):
+        self.client.post(reverse('clientes:cliente_create'), {
+            'nombre': 'Nora Diaz', 'sucursal': self.sucursal.pk,
+        })
+        cliente = Cliente.objects.get(nombre='Nora Diaz')
+        self.assertEqual(cliente.registrado_por, self.usuario)
+        ficha = self.client.get(reverse('clientes:cliente_detail', args=[cliente.pk]))
+        local = timezone.localtime(cliente.created_at)
+        self.assertContains(ficha, f'{local:%d/%m/%Y} a las {local:%H:%M}')
+        self.assertContains(ficha, 'por recepcion')
+
+    def test_el_alta_desde_la_venta_tambien_guarda_quien(self):
+        self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': '__nuevo__',
+            'cliente_nuevo_nombre': 'Ivan Soto',
+            'cliente_nuevo_sucursal': str(self.sucursal.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+        })
+        self.assertEqual(Cliente.objects.get(nombre='Ivan Soto').registrado_por, self.usuario)
+
+    def test_quince_por_pagina(self):
+        for i in range(20):
+            self.crear_cliente(f'Socio {i:02d}')
+        respuesta = self.client.get(reverse('clientes:cliente_list'))
+        self.assertEqual(len(respuesta.context['clientes']), 15)
+        self.assertTrue(respuesta.context['is_paginated'])
+
+
+class CorteExcelRangoTest(BaseGymTest):
+    def test_un_rango_junta_varios_dias(self):
+        from openpyxl import load_workbook
+
+        hoy = timezone.localdate()
+        for dias_atras, nombre in [(0, 'Hoy Socio'), (3, 'Antes Socio'), (10, 'Fuera Socio')]:
+            cm = self.vender_membresia(self.crear_cliente(nombre), hoy)
+            ClienteMembresia.objects.filter(pk=cm.pk).update(
+                fecha_pago=timezone.now() - timedelta(days=dias_atras),
+                sucursal=self.sucursal,
+            )
+
+        respuesta = self.client.get(reverse('ventas:corte_excel'), {
+            'desde': (hoy - timedelta(days=5)).isoformat(),
+            'hasta': hoy.isoformat(),
+        })
+        self.assertIn('-al-', respuesta['Content-Disposition'])
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        valores = [c for fila in hoja.iter_rows(values_only=True) for c in fila]
+        self.assertIn('Hoy Socio', valores)
+        self.assertIn('Antes Socio', valores)
+        self.assertNotIn('Fuera Socio', valores)
+        self.assertIn('Dia', valores, 'trae el resumen por dia')
+
+    def test_la_pantalla_ofrece_el_rango(self):
+        respuesta = self.client.get(reverse('ventas:venta_list'))
+        self.assertContains(respuesta, 'name="desde"')
+        self.assertContains(respuesta, 'name="hasta"')
