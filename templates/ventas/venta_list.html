@@ -16,7 +16,7 @@
   El Excel puede ser de varios dias: la semana o el mes en un solo archivo.
   Abre propuesto con el dia que se esta viendo.
   {% endcomment %}
-  <form method="get" action="{% url 'ventas:corte_excel' %}" class="o-filtros descarga-corte">
+  <form method="get" action="{% url 'ventas:corte_excel' %}" class="o-filtros descarga-corte rango-fechas">
     <input type="hidden" name="sucursal" value="{{ param_sucursal }}">
     <input type="date" name="desde" value="{{ dia|date:'Y-m-d' }}"
            max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
@@ -100,7 +100,7 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
       <span class="etiqueta">Salidas efectivo</span>
       <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
     </div>
-    <div class="corte-metodo">
+    <div class="corte-metodo corte-clave">
       <span class="etiqueta">Debe haber en caja</span>
       <strong>{{ efectivo_en_caja|floatformat:0|intcomma }}</strong>
     </div>
@@ -109,7 +109,7 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
 
 {% if salidas %}
   <div class="o-tabla-caja">
-    <table class="o-lista">
+    <table class="o-lista tarjetas">
       <thead>
         <tr>
           <th>Salidas</th><th>Tipo</th><th>Registro</th><th>Pago</th>
@@ -119,14 +119,14 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
       <tbody>
         {% for s in salidas %}
           <tr>
-            <td>
+            <td class="t-titulo">
               <span class="texto-tenue hora">{{ s.fecha|date:'H:i' }}</span>
               {{ s.concepto }}
             </td>
-            <td><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
-            <td class="texto-tenue">{{ s.usuario|default:'-' }}</td>
-            <td class="texto-tenue">{{ s.get_metodo_pago_display }}</td>
-            <td class="num"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
+            <td class="t-meta"><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
+            <td class="texto-tenue t-meta">{{ s.usuario|default:'-' }}</td>
+            <td class="texto-tenue t-meta">{{ s.get_metodo_pago_display }}</td>
+            <td class="num t-monto"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
           </tr>
         {% endfor %}
       </tbody>
@@ -155,7 +155,7 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
 {% endif %}
 
 <div class="o-tabla-caja">
-  <table class="o-lista">
+  <table class="o-lista tarjetas">
     <thead>
       <tr>
         <th>Hora</th><th>Que</th><th>Cliente</th><th>Usuario</th>
@@ -165,16 +165,16 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
     <tbody>
       {% for c in cobros %}
         <tr>
-          <td class="texto-tenue hora">{{ c.fecha|date:'H:i' }}</td>
-          <td>
+          <td class="texto-tenue hora t-meta">{{ c.fecha|date:'H:i' }}</td>
+          <td class="t-titulo">
             <span class="pill {% if c.tipo == 'Caja' %}pill-gris{% elif c.tipo == 'Abono' %}pill-aviso{% else %}pill-ok{% endif %}">{{ c.tipo }}</span>
             {{ c.concepto }}
           </td>
-          <td>{{ c.cliente|default:'Mostrador' }}</td>
-          <td class="texto-tenue">{{ c.usuario|default:'-' }}</td>
-          <td class="texto-tenue">{{ c.metodo }}</td>
-          <td class="num"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
-          <td class="acciones">
+          <td class="t-linea">{{ c.cliente|default:'Mostrador' }}</td>
+          <td class="texto-tenue t-meta">{{ c.usuario|default:'-' }}</td>
+          <td class="texto-tenue t-meta">{{ c.metodo }}</td>
+          <td class="num t-monto"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
+          <td class="acciones t-acc">
             {% if c.corregir %}
               <a href="{{ c.corregir }}?volver={{ request.get_full_path|urlencode }}"
                  class="btn-enlace">Corregir</a>

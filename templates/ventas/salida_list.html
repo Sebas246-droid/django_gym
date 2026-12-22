@@ -19,7 +19,7 @@
 {% include 'ventas/_pestanas.html' with pestana='salidas' %}
 
 <section class="corte">
-  <form method="get" class="o-filtros">
+  <form method="get" class="o-filtros rango-fechas">
     <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}"
            max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
     <span class="texto-tenue">al</span>
@@ -69,7 +69,7 @@
 {% endif %}
 
 <div class="o-tabla-caja">
-  <table class="o-lista">
+  <table class="o-lista tarjetas">
     <thead>
       <tr>
         <th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Registro</th>
@@ -79,16 +79,16 @@
     <tbody>
       {% for s in salidas %}
         <tr {% if s.cancelada %}class="texto-tenue" style="text-decoration:line-through"{% endif %}>
-          <td class="texto-tenue">{{ s.fecha|date:'d/m H:i' }}</td>
-          <td><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
-          <td>
+          <td class="texto-tenue t-meta">{{ s.fecha|date:'d/m H:i' }}</td>
+          <td class="t-meta"><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
+          <td class="t-titulo">
             {{ s.concepto }}
             {% if s.nota %}<br><small class="texto-tenue">{{ s.nota }}</small>{% endif %}
           </td>
-          <td class="texto-tenue">{{ s.usuario|default:'-' }}</td>
-          <td class="texto-tenue">{{ s.get_metodo_pago_display }}</td>
-          <td class="num"><strong>{{ s.monto|floatformat:"2g" }}</strong></td>
-          <td class="acciones" style="text-decoration:none">
+          <td class="texto-tenue t-meta">{{ s.usuario|default:'-' }}</td>
+          <td class="texto-tenue t-meta">{{ s.get_metodo_pago_display }}</td>
+          <td class="num t-monto"><strong>{{ s.monto|floatformat:"2g" }}</strong></td>
+          <td class="acciones t-acc" style="text-decoration:none">
             {% if s.comprobante %}
               <a href="{{ s.comprobante.url }}" target="_blank" rel="noopener" class="btn-enlace">Comprobante</a>
             {% endif %}
