@@ -85,6 +85,35 @@ class ClienteForm(GymModelForm):
     def clean_telefono_contacto_emergencia(self):
         return solo_digitos(self.cleaned_data.get('telefono_contacto_emergencia'))
 
+    def clean(self):
+        datos = super().clean()
+        self._no_duplicar(datos)
+        return datos
+
+    def _no_duplicar(self, datos):
+        """
+        No deja dar de alta otra vez a quien ya esta: mismo nombre y mismo
+        telefono. Solo el telefono no basta, porque un papa inscribe a sus
+        hijos con su numero; y solo el nombre tampoco, hay homonimos.
+        """
+        nombre = ' '.join((datos.get('nombre') or '').split())
+        telefono = datos.get('telefono')
+        if not nombre or not telefono or self.gym is None:
+            return
+        repetido = (
+            Cliente.objects.filter(
+                gym=self.gym, activo=True, nombre__iexact=nombre, telefono=telefono
+            )
+            .exclude(pk=self.instance.pk)
+            .first()
+        )
+        if repetido:
+            raise forms.ValidationError(
+                f'{repetido.nombre} ya esta registrado con ese telefono '
+                f'(numero {repetido.numero_usuario}). Busca su ficha en vez de '
+                f'darlo de alta otra vez.'
+            )
+
 
 class MembresiaForm(GymModelForm):
     class Meta:
@@ -205,6 +234,19 @@ class ClienteMembresiaForm(GymModelForm):
         if valor == self.NUEVO:
             if not (datos.get('cliente_nuevo_nombre') or '').strip():
                 self.add_error('cliente', 'Escribe el nombre del cliente.')
+                datos.pop('cliente', None)
+                return datos
+            nombre = ' '.join(datos['cliente_nuevo_nombre'].split())
+            telefono = re.sub(r'\D', '', datos.get('cliente_nuevo_telefono') or '')
+            repetido = telefono and Cliente.objects.filter(
+                gym=self.gym, activo=True, nombre__iexact=nombre, telefono=telefono
+            ).first()
+            if repetido:
+                self.add_error(
+                    'cliente',
+                    f'{repetido.nombre} ya esta registrado con ese telefono '
+                    f'(numero {repetido.numero_usuario}): eligelo de la lista.',
+                )
                 datos.pop('cliente', None)
                 return datos
             sucursal = self._sucursal(datos.get('cliente_nuevo_sucursal'))

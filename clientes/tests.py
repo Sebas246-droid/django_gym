@@ -1875,3 +1875,52 @@ class ApoyoVisualListaTest(BaseGymTest):
         clientes = list(self.lista(estado='incompletos').context['clientes'])
         self.assertIn(self.deudor, clientes)
         self.assertNotIn(self.completo, clientes)
+
+
+class NoDuplicarClienteTest(BaseGymTest):
+    def setUp(self):
+        super().setUp()
+        self.existente = Cliente.objects.create(
+            gym=self.gym, sucursal=self.sucursal, nombre='Luz Elena Perez',
+            telefono='5578973644',
+        )
+
+    def alta(self, nombre, telefono):
+        return self.client.post(reverse('clientes:cliente_create'), {
+            'nombre': nombre, 'sucursal': self.sucursal.pk, 'telefono': telefono,
+        })
+
+    def test_mismo_nombre_y_telefono_no_se_da_de_alta(self):
+        respuesta = self.alta('luz elena  PEREZ', '55 7897 3644')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'ya esta registrado con ese telefono')
+        self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 1)
+
+    def test_un_hermano_con_el_mismo_telefono_si(self):
+        self.alta('Mateo Perez', '5578973644')
+        self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 2)
+
+    def test_editar_su_propia_ficha_no_choca_consigo(self):
+        respuesta = self.client.post(
+            reverse('clientes:cliente_update', args=[self.existente.pk]),
+            {'nombre': 'Luz Elena Perez', 'sucursal': self.sucursal.pk,
+             'telefono': '5578973644', 'correo': 'luz@x.mx'},
+        )
+        self.assertEqual(respuesta.status_code, 302)
+
+    def test_el_modal_de_venta_tampoco_duplica(self):
+        self.client.post(reverse('clientes:clientemembresia_create'), {
+            'cliente': '__nuevo__',
+            'cliente_nuevo_nombre': 'Luz Elena Perez',
+            'cliente_nuevo_telefono': '5578973644',
+            'cliente_nuevo_sucursal': str(self.sucursal.pk),
+            'membresia': self.membresia.pk,
+            'inicio': timezone.localdate().isoformat(),
+            'metodo_pago': 'efectivo',
+        })
+        self.assertEqual(Cliente.objects.filter(telefono='5578973644').count(), 1)
+        self.assertFalse(ClienteMembresia.objects.exists())
+
+    def test_la_pagina_carga_el_bloqueo_de_doble_envio(self):
+        respuesta = self.client.get(reverse('clientes:cliente_create'))
+        self.assertContains(respuesta, 'js/envio-unico.js')
