@@ -18,7 +18,12 @@ from django.utils.functional import cached_property
 from django.views.generic import DetailView, ListView
 
 from clientes.models import Abono, ClienteMembresia
-from core.mixins import GymQuerysetMixin
+from django.contrib import messages
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect
+from django.views.generic import View
+
+from core.mixins import AdminRequiredMixin, GymQuerysetMixin, GymRequiredMixin
 from ventas.models import Venta
 
 
@@ -200,3 +205,19 @@ class VentaDetailView(GymQuerysetMixin, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx['detalles'] = self.object.detalles.select_related('producto', 'membresia')
         return ctx
+
+
+class VentaCancelarView(AdminRequiredMixin, GymRequiredMixin, View):
+    """
+    Cancelar un ticket cobrado por error. Solo el administrador: cancelar
+    regresa dinero del corte, y eso no lo decide quien tiene el cajon.
+    """
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            venta = get_object_or_404(
+                Venta.objects.select_for_update(), pk=pk, gym=self.gym
+            )
+            ok, mensaje = venta.cancelar(request.user, request.POST.get('motivo', ''))
+        (messages.success if ok else messages.error)(request, mensaje)
+        return redirect('ventas:venta_detail', pk=pk)

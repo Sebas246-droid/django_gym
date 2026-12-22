@@ -36,7 +36,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
   <span class="numero-socio" style="font-size:15px">{{ cliente.numero_usuario }}</span>
   {% with vigente=cliente.membresia_vigente %}
     {% if cliente.es_staff %}
-      <span class="pill pill-gris">Staff</span>
+      <span class="pill pill-staff">&#9733; Staff</span>
     {% elif not vigente %}
       <span class="pill pill-alerta">Sin membresia</span>
     {% elif cliente.dias_restantes <= 7 %}
@@ -45,6 +45,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
       <span class="pill pill-ok">Vigente al {{ vigente.fin|date:'d/m/Y' }}</span>
     {% endif %}
   {% endwith %}
+  {% if cliente.es_menor %}<span class="pill pill-menor">Menor</span>{% endif %}
   {% if adeudo %}<span class="pill pill-alerta">Debe {{ adeudo }}</span>{% endif %}
 {% endblock %}
 
@@ -79,7 +80,7 @@ deja dinero; lo demas se usa de vez en cuando y cabe en el menu.
       <tbody>
         <tr><th>Sexo</th><td>{{ cliente.get_sexo_display|default:'-' }}</td></tr>
         {% if cliente.es_menor %}
-          <tr><th>Edad</th><td><span class="pill pill-aviso">Menor de edad</span></td></tr>
+          <tr><th>Edad</th><td><span class="pill pill-menor">Menor de edad</span></td></tr>
         {% endif %}
         <tr><th>Sucursal</th><td>{{ cliente.sucursal }}</td></tr>
         <tr>

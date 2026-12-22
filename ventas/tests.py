@@ -542,3 +542,91 @@ class CorteDelDiaTest(PuntoDeVentaTest):
         self.agregar()
 
         self.assertEqual(self.ver().context['total_dia'], 0)
+
+
+class CancelarVentaTest(PuntoDeVentaTest):
+    """Cancelar un ticket cobrado por error, solo como administrador."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from core.roles import ADMINISTRADOR
+
+        cls.admin = User.objects.create_user(
+            username='dueno', password='pass12345', gym=cls.gym, sucursal=cls.sucursal,
+        )
+        cls.admin.groups.add(Group.objects.get(name=ADMINISTRADOR))
+        cls.membresia = Membresia.objects.create(
+            gym=cls.gym, nombre='Mensual', precio=600, duracion_dias=30
+        )
+        cls.socio = Cliente.objects.create(
+            gym=cls.gym, sucursal=cls.sucursal, nombre='Ana Torres'
+        )
+
+    def cobrar(self, cantidad=2):
+        for _ in range(cantidad):
+            self.agregar()
+        self.client.post(reverse('ventas:pos_cobrar'), {'metodo_pago': 'efectivo'})
+        return Venta.objects.filter(estado=Venta.CONFIRMADA).latest('pk')
+
+    def cancelar(self, venta, usuario=None, motivo='Se cobro dos veces'):
+        self.client.force_login(usuario or self.admin)
+        return self.client.post(
+            reverse('ventas:venta_cancelar', args=[venta.pk]), {'motivo': motivo}
+        )
+
+    def test_regresa_el_inventario_y_sale_del_corte(self):
+        venta = self.cobrar()
+        self.assertEqual(self.producto.stock_en(self.sucursal), 8)
+
+        self.cancelar(venta)
+
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, Venta.CANCELADA)
+        self.assertEqual(venta.cancelada_por, self.admin)
+        self.assertEqual(venta.motivo_cancelacion, 'Se cobro dos veces')
+        self.assertEqual(self.producto.stock_en(self.sucursal), 10)
+        corte = self.client.get(reverse('ventas:venta_list')).context
+        self.assertEqual(corte['total_dia'], 0)
+        ficha = self.client.get(reverse('ventas:venta_detail', args=[venta.pk]))
+        self.assertContains(ficha, 'Cancelada el')
+
+    def test_cancelar_dos_veces_no_regresa_doble(self):
+        venta = self.cobrar()
+        self.cancelar(venta)
+        self.cancelar(venta)
+        self.assertEqual(self.producto.stock_en(self.sucursal), 10)
+
+    def test_el_cajero_no_puede_cancelar(self):
+        venta = self.cobrar()
+        respuesta = self.cancelar(venta, usuario=self.cajero)
+        self.assertEqual(respuesta.status_code, 403)
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, Venta.CONFIRMADA)
+
+    def test_el_boton_solo_lo_ve_el_administrador(self):
+        venta = self.cobrar()
+        url = reverse('ventas:venta_detail', args=[venta.pk])
+        self.assertNotContains(self.client.get(url), 'Cancelar venta')
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(url), 'Cancelar venta')
+
+    def test_anula_la_membresia_que_traia(self):
+        venta = Venta.objects.create(
+            gym=self.gym, sucursal=self.sucursal, usuario=self.cajero, cliente=self.socio
+        )
+        VentaDetalle.objects.create(venta=venta, membresia=self.membresia, precio=600)
+        venta.recalcular_total()
+        venta.confirmar()
+        self.assertTrue(self.socio.esta_al_corriente)
+
+        self.cancelar(venta)
+
+        self.assertFalse(self.socio.esta_al_corriente)
+
+    def test_no_se_cancela_la_de_otro_gimnasio(self):
+        otro = Gym.objects.create(nombre='Otro', plan=Plan.objects.get(nombre='Pro'))
+        ajena = Venta.objects.create(
+            gym=otro, sucursal=Sucursal.objects.get(gym=otro), estado=Venta.CONFIRMADA
+        )
+        self.assertEqual(self.cancelar(ajena).status_code, 404)

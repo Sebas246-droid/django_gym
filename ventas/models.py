@@ -10,7 +10,12 @@ class Venta(GymModel):
 
     BORRADOR = 'borrador'
     CONFIRMADA = 'confirmada'
-    ESTADOS = [(BORRADOR, 'Borrador'), (CONFIRMADA, 'Confirmada')]
+    CANCELADA = 'cancelada'
+    ESTADOS = [
+        (BORRADOR, 'Borrador'),
+        (CONFIRMADA, 'Confirmada'),
+        (CANCELADA, 'Cancelada'),
+    ]
 
     METODOS_PAGO = [
         ('efectivo', 'Efectivo'),
@@ -39,6 +44,17 @@ class Venta(GymModel):
         max_length=15, choices=METODOS_PAGO, default='efectivo'
     )
     estado = models.CharField(max_length=10, choices=ESTADOS, default=BORRADOR)
+    # Una venta mal cobrada no se borra: se cancela. Asi el ticket sigue ahi
+    # con quien lo cancelo y por que, y el inventario cuadra con su libro.
+    cancelada_en = models.DateTimeField(null=True, blank=True)
+    cancelada_por = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.PROTECT,
+        related_name='ventas_canceladas',
+        null=True,
+        blank=True,
+    )
+    motivo_cancelacion = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ['-fecha']
@@ -108,6 +124,42 @@ class Venta(GymModel):
         self.recalcular_total()
         self.save(update_fields=['estado', 'updated_at'])
         return True, 'Venta confirmada.'
+
+    def cancelar(self, usuario, motivo=''):
+        """
+        Deshace un cobro: regresa al inventario lo que salio y anula la
+        membresia que se asigno. Deja de contar en el corte porque el corte
+        solo suma ventas confirmadas.
+        """
+        if self.estado != self.CONFIRMADA:
+            return False, 'Solo se cancela una venta cobrada.'
+
+        for detalle in self.detalles.select_related('producto'):
+            if detalle.es_membresia:
+                from clientes.models import ClienteMembresia
+
+                detalle.membresias_asignadas.update(estado=ClienteMembresia.CANCELADA)
+            else:
+                Movimiento.registrar(
+                    producto=detalle.producto,
+                    sucursal=self.sucursal,
+                    tipo=Movimiento.ENTRADA,
+                    motivo=Movimiento.DEVOLUCION,
+                    cantidad=detalle.cantidad,
+                    precio=detalle.precio,
+                    usuario=usuario,
+                    nota=f'Cancelacion de la venta #{self.pk}',
+                    venta_detalle=detalle,
+                )
+
+        self.estado = self.CANCELADA
+        self.cancelada_en = timezone.now()
+        self.cancelada_por = usuario
+        self.motivo_cancelacion = (motivo or '').strip()[:200]
+        self.save(update_fields=[
+            'estado', 'cancelada_en', 'cancelada_por', 'motivo_cancelacion', 'updated_at'
+        ])
+        return True, f'Venta #{self.pk} cancelada. El inventario se regreso.'
 
     def _asignar_membresia(self, detalle):
         """

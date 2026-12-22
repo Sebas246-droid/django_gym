@@ -46,8 +46,9 @@
               {{ cliente.nombre }}
             </a>
             {% with faltan=cliente.faltantes %}
-              {% if faltan %}
+              {% if faltan or cliente.es_menor %}
                 <div class="pills-fila" title="Completa su ficha">
+                  {% if cliente.es_menor %}<span class="pill pill-mini pill-menor">Menor</span>{% endif %}
                   {% for f in faltan %}<span class="pill pill-mini {% if f == 'Sin firma' %}pill-aviso{% else %}pill-gris{% endif %}">{{ f }}</span>{% endfor %}
                 </div>
               {% endif %}
@@ -58,7 +59,7 @@
           <td>
             {% with vigente=cliente.membresia_vigente %}
               {% if cliente.es_staff %}
-                <span class="pill pill-gris">Staff</span>
+                <span class="pill pill-staff">&#9733; Staff</span>
               {% elif not vigente %}
                 <span class="pill pill-alerta">Sin membresia</span>
               {% elif cliente.dias_restantes <= dias_por_vencer %}

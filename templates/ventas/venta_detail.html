@@ -2,7 +2,7 @@
 
 {% block title %}Venta #{{ venta.pk }} - GymPilot{% endblock %}
 {% block migas %}
-  / <a href="{% url 'ventas:venta_list' %}">Ventas</a> / <span>#{{ venta.pk }}</span>
+  / <a href="{% url 'ventas:venta_list' %}">Cobros del dia</a> / <span>#{{ venta.pk }}</span>
 {% endblock %}
 {% block encabezado %}Venta #{{ venta.pk }}{% endblock %}
 
@@ -14,6 +14,8 @@
 {% block acciones_derecha %}
   {% if venta.estado == 'confirmada' %}
     <span class="pill pill-ok">Cobrada</span>
+  {% elif venta.estado == 'cancelada' %}
+    <span class="pill pill-alerta">Cancelada</span>
   {% else %}
     <span class="pill pill-aviso">Carrito abierto</span>
   {% endif %}
@@ -74,6 +76,35 @@
     {% if venta.estado == 'confirmada' %}
       <p class="texto-tenue" style="margin-top:14px">
         Cobrada. El inventario de {{ venta.sucursal }} ya fue descontado.
+      </p>
+      {% if es_admin %}
+        {% comment %}
+        Se pide confirmar: cancelar regresa el inventario y saca el dinero del
+        corte, y un toque por error en la tablet no debe hacerlo.
+        {% endcomment %}
+        <details class="cancelar-venta">
+          <summary class="btn">Cancelar venta</summary>
+          <form method="post" action="{% url 'ventas:venta_cancelar' venta.pk %}"
+                class="o-form" style="margin-top:12px">
+            {% csrf_token %}
+            <p>
+              <label for="motivo">Por que se cancela</label>
+              <input type="text" id="motivo" name="motivo" maxlength="200"
+                     placeholder="Ej. se cobro dos veces" required>
+            </p>
+            <p class="texto-tenue">
+              Regresa al inventario lo vendido, anula la membresia si la habia
+              y deja de contar en el corte. El ticket queda marcado como cancelado.
+            </p>
+            <button type="submit" class="btn btn-peligro">Si, cancelar venta #{{ venta.pk }}</button>
+          </form>
+        </details>
+      {% endif %}
+    {% elif venta.estado == 'cancelada' %}
+      <p class="o-mensaje error" style="margin-top:14px">
+        Cancelada el {{ venta.cancelada_en|date:'d/m/Y H:i' }}{% if venta.cancelada_por %}
+        por {{ venta.cancelada_por }}{% endif %}{% if venta.motivo_cancelacion %}:
+        {{ venta.motivo_cancelacion }}{% endif %}. El inventario se regreso.
       </p>
     {% else %}
       <p class="texto-tenue" style="margin-top:14px">

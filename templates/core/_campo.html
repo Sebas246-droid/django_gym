@@ -1,6 +1,20 @@
 {% comment %}Un campo del formulario, con el mismo armado que produce as_p.{% endcomment %}
 {% if campo.is_hidden %}
   {{ campo }}
+{% elif campo.widget_type == 'checkbox' %}
+  {% comment %}
+  Un si/no se pinta como interruptor dentro de una tarjeta: el cuadrito suelto
+  bajo su titulo se perdia en el formulario y en la tablet costaba atinarle.
+  Toda la tarjeta es la etiqueta, asi que se toca en cualquier parte.
+  {% endcomment %}
+  {{ campo.errors }}
+  <label class="interruptor" for="{{ campo.id_for_label }}">
+    <span class="interruptor-texto">
+      <strong>{{ campo.label }}</strong>
+      {% if campo.help_text %}<span class="helptext">{{ campo.help_text }}</span>{% endif %}
+    </span>
+    {{ campo }}
+  </label>
 {% else %}
   <p>
     {{ campo.errors }}
