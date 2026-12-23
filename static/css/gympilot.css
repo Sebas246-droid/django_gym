@@ -1738,3 +1738,6 @@ table.o-lista th a.orden { color: inherit; text-decoration: none; white-space: n
 table.o-lista th a.orden:hover { color: var(--tinta); }
 table.o-lista th a.orden.activo { color: var(--tinta); }
 table.o-lista .registro-fecha { white-space: nowrap; font-size: 12.5px; line-height: 1.35; }
+
+/* Caja: lo que no coincide con lo que se va escribiendo se esconde. */
+.pos-rejilla > [hidden], .o-vacio[hidden] { display: none; }

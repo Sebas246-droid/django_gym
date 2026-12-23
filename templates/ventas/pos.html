@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load l10n %}
+{% load l10n static %}
 
 {% block title %}Punto de venta - GymPilot{% endblock %}
 {% block migas %}/ <span>Punto de venta</span>{% endblock %}
@@ -15,8 +15,8 @@
 <div class="pos">
 
   <section class="pos-catalogo">
-    <form method="get" class="pos-filtros">
-      <input type="search" name="q" value="{{ q }}"
+    <form method="get" class="pos-filtros" data-buscar-vivo>
+      <input type="search" name="q" value="{{ q }}" autocomplete="off"
              placeholder="Buscar producto, codigo o marca" autofocus>
       <select name="categoria" onchange="this.form.submit()">
         <option value="">Todas las categorias</option>
@@ -34,7 +34,8 @@
 
     <div class="pos-rejilla">
       {% for p in productos %}
-        <form method="post" action="{% url 'ventas:pos_agregar' p.pk %}">
+        <form method="post" action="{% url 'ventas:pos_agregar' p.pk %}"
+              data-buscar="{{ p.nombre }} {{ p.codigo }} {{ p.marca }} {{ p.categoria.nombre }}">
           {% csrf_token %}
           <input type="hidden" name="q" value="{{ q }}">
           <input type="hidden" name="categoria" value="{{ categoria_id }}">
@@ -62,7 +63,7 @@
           </button>
         </form>
       {% empty %}
-        <p class="o-vacio">
+        <p class="o-vacio" data-sin-resultados>
           {% if q or categoria_id %}
             Ningun producto coincide con la busqueda.
           {% else %}
@@ -71,6 +72,9 @@
           {% endif %}
         </p>
       {% endfor %}
+      {% if productos %}
+        <p class="o-vacio" data-sin-resultados hidden>Ningun producto coincide con la busqueda.</p>
+      {% endif %}
     </div>
   </section>
 
@@ -165,4 +169,8 @@
   </aside>
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/buscar-vivo.js' %}" defer></script>
 {% endblock %}
