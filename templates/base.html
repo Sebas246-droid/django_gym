@@ -126,6 +126,7 @@
       {% endif %}
     </header>
 
+    {% block cabecera %}
     <header class="cabecera">
       <div class="titulos">
         <div class="migas">
@@ -139,6 +140,7 @@
         {% block acciones %}{% endblock %}
       </div>
     </header>
+    {% endblock cabecera %}
 
     {% if messages %}
       <div class="o-mensajes">
