@@ -9,6 +9,9 @@
   <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Punto de venta</a>
   <a href="{% url 'clientes:clientemembresia_create' %}" class="btn">Vender membresia</a>
   <a href="{% url 'clientes:checkin' %}" class="btn">Kiosco</a>
+  {% if es_admin %}
+    <button type="button" class="btn" data-abrir-reporte>Descargar Excel</button>
+  {% endif %}
   {% if varias_sucursales %}
     {% comment %}
     Abre en el gimnasio completo, que es lo que quiere ver el dueno. Elegir una
@@ -30,6 +33,60 @@
 {% endblock %}
 
 {% block content %}
+
+{# ---------- 3. Los KPIs ---------- #}
+<h2 class="rotulo-seccion">Hoy</h2>
+{% comment %}
+  Cuatro cifras. Eran seis, y dos se repetian: las membresias del dia ya salian
+  en el pie de los ingresos, y "ultimos 7 dias" marcaba lo mismo que hoy en
+  cuanto el movimiento era poco.
+
+  Debajo de cada una va un dato, nunca la definicion de la cifra: lo que explica
+  que es cada cosa se lee una vez en la vida y estorba todas las mananas.
+{% endcomment %}
+<div class="o-tarjetas tarjetas-tablero">
+
+  <a href="{% url 'ventas:venta_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Ingresos de hoy</div>
+    <div class="valor">{{ ingresos_hoy|floatformat:0|intcomma }}</div>
+    <div class="pie">
+      {{ membresias_vendidas_hoy }} membresia{{ membresias_vendidas_hoy|pluralize:"s" }}
+      y {{ ventas_hoy }} venta{{ ventas_hoy|pluralize:"s" }}
+    </div>
+  </a>
+
+  <a href="{% url 'clientes:asistencia_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Entradas de hoy</div>
+    <div class="valor">{{ asistencias_hoy }}</div>
+    <div class="pie">
+      {% if variacion_entradas > 0 %}
+        <span class="delta delta-sube">+{{ variacion_entradas }}</span> vs ayer
+      {% elif variacion_entradas < 0 %}
+        <span class="delta delta-baja">{{ variacion_entradas }}</span> vs ayer
+      {% else %}
+        igual que ayer
+      {% endif %}
+    </div>
+  </a>
+
+  <div class="o-kpi">
+    <div class="etiqueta">En el gimnasio ahora</div>
+    <div class="valor">{{ dentro_ahora }}</div>
+    <div class="pie">
+      de {{ asistencias_hoy }} que entr{{ asistencias_hoy|pluralize:"o,aron" }} hoy
+    </div>
+  </div>
+
+  <a href="{% url 'clientes:cliente_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Socios activos</div>
+    <div class="valor">{{ clientes_total }}</div>
+    <div class="pie">
+      {{ membresias_vigentes }} al corriente &middot;
+      {{ sin_membresia }} sin membresia
+    </div>
+  </a>
+
+</div>
 
 {% comment %}
   El orden de la pantalla es el orden del cobro: lo que se puede salvar con una
@@ -119,96 +176,5 @@
 
 </div>
 
-{# ---------- 3. Los KPIs ---------- #}
-<h2 class="rotulo-seccion">Hoy</h2>
-{% comment %}
-  Cuatro cifras. Eran seis, y dos se repetian: las membresias del dia ya salian
-  en el pie de los ingresos, y "ultimos 7 dias" marcaba lo mismo que hoy en
-  cuanto el movimiento era poco.
-
-  Debajo de cada una va un dato, nunca la definicion de la cifra: lo que explica
-  que es cada cosa se lee una vez en la vida y estorba todas las mananas.
-{% endcomment %}
-<div class="o-tarjetas tarjetas-tablero">
-
-  <a href="{% url 'ventas:venta_list' %}" class="o-kpi kpi-enlace">
-    <div class="etiqueta">Ingresos de hoy</div>
-    <div class="valor">{{ ingresos_hoy|floatformat:0|intcomma }}</div>
-    <div class="pie">
-      {{ membresias_vendidas_hoy }} membresia{{ membresias_vendidas_hoy|pluralize:"s" }}
-      y {{ ventas_hoy }} venta{{ ventas_hoy|pluralize:"s" }}
-    </div>
-  </a>
-
-  <a href="{% url 'clientes:asistencia_list' %}" class="o-kpi kpi-enlace">
-    <div class="etiqueta">Entradas de hoy</div>
-    <div class="valor">{{ asistencias_hoy }}</div>
-    <div class="pie">
-      {% if variacion_entradas > 0 %}
-        <span class="delta delta-sube">+{{ variacion_entradas }}</span> vs ayer
-      {% elif variacion_entradas < 0 %}
-        <span class="delta delta-baja">{{ variacion_entradas }}</span> vs ayer
-      {% else %}
-        igual que ayer
-      {% endif %}
-    </div>
-  </a>
-
-  <div class="o-kpi">
-    <div class="etiqueta">En el gimnasio ahora</div>
-    <div class="valor">{{ dentro_ahora }}</div>
-    <div class="pie">
-      de {{ asistencias_hoy }} que entr{{ asistencias_hoy|pluralize:"o,aron" }} hoy
-    </div>
-  </div>
-
-  <a href="{% url 'clientes:cliente_list' %}" class="o-kpi kpi-enlace">
-    <div class="etiqueta">Socios activos</div>
-    <div class="valor">{{ clientes_total }}</div>
-    <div class="pie">
-      {{ membresias_vigentes }} al corriente &middot;
-      {{ sin_membresia }} sin membresia
-    </div>
-  </a>
-
-</div>
-
-{# ---------- 4. Entradas de la semana ---------- #}
-<section class="o-hoja panel-entradas">
-  <div class="hoja-cabecera">
-    <h2>Entradas de la semana</h2>
-    <a href="{% url 'clientes:asistencia_list' %}" class="ver-mas">Ver historial</a>
-  </div>
-  <div class="barras-semana">
-    {% for d in entradas_semana %}
-      <div class="columna-dia {% if d.hoy %}es-hoy{% endif %}">
-        <span class="dia-barra">
-          <i style="height:{{ d.alto }}%"><b>{{ d.valor }}</b></i>
-        </span>
-        <span class="dia-nombre">{{ d.dia|date:'D' }}</span>
-      </div>
-    {% endfor %}
-  </div>
-</section>
-
-{# ---------- Ventas del mes, al final ---------- #}
-<section class="o-hoja">
-  <div class="hoja-cabecera">
-    <h2>Lo mas vendido del mes</h2>
-    <a href="{% url 'ventas:pos' %}" class="ver-mas">Abrir punto de venta</a>
-  </div>
-  {% if top_productos %}
-    <ul class="ranking">
-      {% for fila in top_productos %}
-        <li>
-          <span class="etiqueta">{{ fila.producto__nombre }}</span>
-          <span class="pista"><i style="width:{{ fila.ancho }}%"></i></span>
-          <span class="cifra">{{ fila.piezas }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <p class="nota-vacia">Sin ventas de productos este mes.</p>
-  {% endif %}
-</section>
+{% include 'core/_tablero_mes.html' %}
 {% endblock %}

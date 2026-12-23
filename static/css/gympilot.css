@@ -1741,3 +1741,255 @@ table.o-lista .registro-fecha { white-space: nowrap; font-size: 12.5px; line-hei
 
 /* Caja: lo que no coincide con lo que se va escribiendo se esconde. */
 .pos-rejilla > [hidden], .o-vacio[hidden] { display: none; }
+
+/* --- Tablero: el mes ------------------------------------------------------ */
+
+/*
+  Colores de las series: azul para lo que entra, naranja para lo que sale y
+  violeta para la asistencia. Fijos y no del color del gimnasio, que puede ser
+  amarillo o rojo y confundirse con una alerta. El par azul/naranja se
+  distingue tambien con daltonismo.
+*/
+:root {
+  --serie-ingresos: #257de0;
+  --serie-salidas: #f47230;
+  --serie-entradas: #6a4ce2;
+}
+.punto {
+  display: inline-block;
+  width: 9px; height: 9px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: 0;
+}
+.punto-ingresos { background: var(--serie-ingresos); }
+.punto-salidas { background: var(--serie-salidas); }
+.punto-entradas { background: var(--serie-entradas); }
+
+.mes-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 12px;
+}
+.mes-cabecera .rotulo-seccion { margin: 0; }
+.mes-cabecera .rotulo-seccion .texto-tenue { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mes-nav { display: flex; gap: 6px; }
+
+.tarjetas-mes { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1099px) {
+  .tarjetas-mes.con-dinero > :last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  .tarjetas-mes { grid-template-columns: repeat(3, 1fr); }
+  .tarjetas-mes.con-dinero { grid-template-columns: repeat(5, 1fr); }
+}
+.o-kpi .valor.valor-negativo { color: var(--alerta); }
+
+.leyenda { display: flex; gap: 16px; font-size: 12.5px; color: var(--tinta-2); }
+
+.panel-grafica { overflow: visible; }
+.grafica-dias {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.grafica-dias .eje-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 180px;
+  font-size: 11px;
+  color: var(--tinta-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-6px);
+}
+.grafica-dias .lienzo {
+  display: grid;
+  grid-template-columns: repeat(var(--columnas), minmax(0, 1fr));
+  gap: 2px;
+  /* Tres lineas guia muy tenues: arriba, a la mitad y el piso. */
+  background:
+    linear-gradient(var(--borde), var(--borde)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--borde), var(--borde)) 0 90px / 100% 1px no-repeat,
+    linear-gradient(#cfcfd8, #cfcfd8) 0 180px / 100% 1px no-repeat;
+  min-width: 0;
+}
+.grafica-dias .col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  outline: none;
+  border-radius: 6px;
+}
+.grafica-dias .col:not(.futuro):hover,
+.grafica-dias .col:focus-visible { background: rgba(11, 11, 15, .035); }
+.grafica-dias .barras {
+  height: 180px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+.grafica-dias .barras i {
+  display: block;
+  width: min(10px, 40%);
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+}
+.grafica-dias.una-serie .barras i { width: min(14px, 70%); }
+.grafica-dias .b-ingresos { background: var(--serie-ingresos); }
+.grafica-dias .b-salidas { background: var(--serie-salidas); }
+.grafica-dias .b-entradas { background: var(--serie-entradas); }
+.grafica-dias .dia {
+  font-size: 10.5px;
+  color: var(--tinta-3);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.grafica-dias .col.es-hoy .dia { color: var(--tinta); font-weight: 650; }
+.grafica-dias .col.futuro .dia { opacity: .45; }
+
+/* Tooltip: aparece al pasar el cursor o al enfocar con el teclado. */
+.grafica-dias .tip,
+.barras-horas .tip {
+  display: none;
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  min-width: 170px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: var(--r);
+  box-shadow: var(--sombra-lg);
+  font-size: 12.5px;
+  color: var(--tinta-2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.grafica-dias .tip strong,
+.barras-horas .tip strong { display: block; color: var(--tinta); margin-bottom: 4px; }
+.grafica-dias .tip span,
+.barras-horas .tip span { display: flex; align-items: center; gap: 4px; }
+.grafica-dias .tip b,
+.barras-horas .tip b { margin-left: auto; padding-left: 12px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.grafica-dias .tip .tip-total { border-top: 1px solid var(--borde); margin-top: 5px; padding-top: 5px; }
+.grafica-dias .col:hover .tip,
+.grafica-dias .col:focus-visible .tip,
+.barras-horas .hora:hover .tip,
+.barras-horas .hora:focus-visible .tip { display: block; }
+/* Los primeros y ultimos dias abren el tooltip hacia adentro. */
+.grafica-dias .col:nth-child(-n+4) .tip { left: 0; transform: none; }
+.grafica-dias .col:nth-last-child(-n+4) .tip { left: auto; right: 0; transform: none; }
+
+.tabla-oculta { margin-top: 16px; }
+.tabla-oculta summary { cursor: pointer; font-size: 12.5px; font-weight: 550; color: var(--tinta-2); }
+.tabla-oculta table { margin-top: 10px; }
+
+.rejilla-mitades,
+.rejilla-asistencia {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.rejilla-asistencia { grid-template-columns: 1.6fr 1fr; }
+.rejilla-mitades > .o-hoja,
+.rejilla-asistencia > .o-hoja { margin-bottom: 0; }
+@media (max-width: 1000px) {
+  .rejilla-mitades, .rejilla-asistencia { grid-template-columns: 1fr; }
+}
+
+.ranking-dinero li { grid-template-columns: minmax(110px, 1fr) 1.2fr auto; }
+.ranking .pista i.r-ingresos { background: var(--serie-ingresos); }
+.ranking .pista i.r-salidas { background: var(--serie-salidas); }
+.ranking-dinero .cifra { min-width: 118px; }
+.ranking-dinero .cifra small { color: var(--tinta-3); font-weight: 500; margin-left: 4px; }
+.subtitulo-panel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tinta-3);
+  margin: 16px 0 2px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.nota-grafica { font-size: 12.5px; color: var(--tinta-3); margin: 12px 0 0; }
+
+.barras-horas {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  height: 180px;
+  margin-top: 14px;
+  align-items: end;
+}
+.barras-horas .hora {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  outline: none;
+}
+.barras-horas .hora i {
+  display: block;
+  width: min(14px, 80%);
+  border-radius: 4px 4px 0 0;
+  background: rgba(106, 76, 226, .35);
+}
+.barras-horas .hora.es-pico i { background: var(--serie-entradas); }
+.barras-horas .hora span { font-size: 10.5px; color: var(--tinta-3); margin-top: 6px; }
+.barras-horas .tip { top: 0; }
+.barras-horas .hora:nth-child(-n+3) .tip { left: 0; transform: none; }
+.barras-horas .hora:nth-last-child(-n+3) .tip { left: auto; right: 0; transform: none; }
+
+/* Ventana del reporte */
+.segmentado {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  background: #F2F2F6;
+  border-radius: var(--r);
+}
+.segmentado label {
+  flex: 1;
+  margin: 0;
+  padding: 8px 10px;
+  text-align: center;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--tinta-2);
+  cursor: pointer;
+}
+.segmentado input { position: absolute; opacity: 0; pointer-events: none; }
+.segmentado label:has(input:checked) { background: var(--panel); color: var(--tinta); box-shadow: var(--sombra-sm); }
+.modal-reporte input[type=month],
+.modal-reporte input[type=date] {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-family: inherit;
+  background: var(--panel);
+  color: var(--tinta);
+}
+.rango-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* En el telefono caben los 31 dias, pero no 31 numeros: se rotula uno si y uno no. */
+@media (max-width: 620px) {
+  .grafica-dias .col:nth-child(even) .dia { visibility: hidden; }
+  .grafica-dias .barras i { width: 40%; border-radius: 2px 2px 0 0; }
+  .mes-cabecera { flex-wrap: wrap; }
+}

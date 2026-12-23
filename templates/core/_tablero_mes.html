@@ -1,0 +1,328 @@
+{% load humanize %}
+{% comment %}
+  El mes: lo que entro, lo que salio y quien vino. El dinero (ingresos,
+  salidas y utilidad) solo lo ve el administrador; la asistencia la ve todo el
+  equipo. Las cifras salen de core.reportes, las mismas del reporte en Excel.
+{% endcomment %}
+
+<div class="mes-cabecera">
+  <h2 class="rotulo-seccion">
+    {{ mes_inicio|date:'F Y'|capfirst }}
+    <span class="texto-tenue">
+      &middot; {% if mes_en_curso %}del 1 al {{ mes_hasta|date:'j' }}{% else %}mes completo{% endif %}
+    </span>
+  </h2>
+  <div class="mes-nav">
+    <a href="?mes={{ mes_anterior|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}"
+       class="btn btn-mini" title="Mes anterior">&larr;</a>
+    {% if mes_siguiente %}
+      <a href="?mes={{ mes_siguiente|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}"
+         class="btn btn-mini" title="Mes siguiente">&rarr;</a>
+      <a href="?{% if sucursal_vista %}sucursal={{ sucursal_vista.pk }}{% endif %}" class="btn btn-mini">Este mes</a>
+    {% else %}
+      <span class="btn btn-mini inerte" aria-hidden="true">&rarr;</span>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------- KPIs del mes ---------- #}
+<div class="o-tarjetas tarjetas-mes {% if es_admin %}con-dinero{% endif %}">
+  {% if es_admin %}
+    <div class="o-kpi">
+      <div class="etiqueta"><i class="punto punto-ingresos"></i>Ingresos</div>
+      <div class="valor">${{ mes.total_ingresos|floatformat:0|intcomma }}</div>
+      <div class="pie">
+        {% include 'core/_variacion.html' with v=var_ingresos sube_bien=True %}
+      </div>
+    </div>
+    <div class="o-kpi">
+      <div class="etiqueta"><i class="punto punto-salidas"></i>Salidas</div>
+      <div class="valor">${{ mes.total_salidas|floatformat:0|intcomma }}</div>
+      <div class="pie">
+        {% include 'core/_variacion.html' with v=var_salidas sube_bien=False %}
+      </div>
+    </div>
+    <div class="o-kpi">
+      <div class="etiqueta">Utilidad</div>
+      <div class="valor {% if mes_utilidad < 0 %}valor-negativo{% endif %}">
+        {% if mes_utilidad < 0 %}&minus;{% endif %}${{ mes_utilidad|stringformat:'s'|cut:'-'|floatformat:0|intcomma }}
+      </div>
+      <div class="pie">ingresos menos salidas</div>
+    </div>
+  {% endif %}
+  <div class="o-kpi">
+    <div class="etiqueta"><i class="punto punto-entradas"></i>Entradas</div>
+    <div class="valor">{{ mes.total_entradas|intcomma }}</div>
+    <div class="pie">
+      {% include 'core/_variacion.html' with v=var_entradas sube_bien=True %}
+      &middot; {{ mes.socios_distintos }} socio{{ mes.socios_distintos|pluralize }}
+    </div>
+  </div>
+  <div class="o-kpi">
+    <div class="etiqueta">Socios nuevos</div>
+    <div class="valor">{{ mes.socios_nuevos }}</div>
+    <div class="pie">
+      {{ mes.membresias_vendidas }} membresia{{ mes.membresias_vendidas|pluralize }} vendida{{ mes.membresias_vendidas|pluralize }}
+    </div>
+  </div>
+  {% if not es_admin %}
+    <div class="o-kpi">
+      <div class="etiqueta">Promedio por dia</div>
+      <div class="valor">{{ promedio_entradas }}</div>
+      <div class="pie">entradas al dia</div>
+    </div>
+  {% endif %}
+</div>
+
+{% if es_admin %}
+{# ---------- Ingresos y salidas por dia ---------- #}
+<section class="o-hoja panel-grafica">
+  <div class="hoja-cabecera">
+    <h2>Ingresos y salidas por dia</h2>
+    <div class="leyenda">
+      <span><i class="punto punto-ingresos"></i>Ingresos</span>
+      <span><i class="punto punto-salidas"></i>Salidas</span>
+    </div>
+  </div>
+  <div class="grafica-dias">
+    <div class="eje-y" aria-hidden="true">
+      {% for t in eje_dinero %}<span>{{ t|floatformat:0|intcomma }}</span>{% endfor %}
+    </div>
+    <div class="lienzo" style="--columnas: {{ mes_dias|length }}">
+      {% for d in mes_dias %}
+        <div class="col {% if d.futuro %}futuro{% endif %} {% if d.hoy %}es-hoy{% endif %}"
+             tabindex="{% if d.futuro %}-1{% else %}0{% endif %}"
+             aria-label="{{ d.dia|date:'j \d\e F' }}: ingresos {{ d.ingresos|floatformat:0 }}, salidas {{ d.salidas|floatformat:0 }}">
+          <div class="barras">
+            <i class="b-ingresos" style="height: {{ d.alto_ingresos|stringformat:'s' }}%"></i>
+            <i class="b-salidas" style="height: {{ d.alto_salidas|stringformat:'s' }}%"></i>
+          </div>
+          <span class="dia">{{ d.dia|date:'j' }}</span>
+          {% if not d.futuro %}
+            <div class="tip">
+              <strong>{{ d.dia|date:'D j \d\e M'|capfirst }}</strong>
+              <span><i class="punto punto-ingresos"></i>Ingresos <b>${{ d.ingresos|floatformat:"2g" }}</b></span>
+              <span><i class="punto punto-salidas"></i>Salidas <b>${{ d.salidas|floatformat:"2g" }}</b></span>
+              <span class="tip-total">Utilidad <b>${{ d.utilidad|floatformat:"2g" }}</b></span>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <details class="tabla-oculta">
+    <summary>Ver como tabla</summary>
+    <table class="o-lista">
+      <thead><tr><th>Dia</th><th class="num">Ingresos</th><th class="num">Salidas</th><th class="num">Utilidad</th><th class="num">Entradas</th></tr></thead>
+      <tbody>
+        {% for d in mes.por_dia %}
+          <tr>
+            <td>{{ d.dia|date:'D j'|capfirst }}</td>
+            <td class="num">{{ d.ingresos|floatformat:"2g" }}</td>
+            <td class="num">{{ d.salidas|floatformat:"2g" }}</td>
+            <td class="num">{{ d.utilidad|floatformat:"2g" }}</td>
+            <td class="num">{{ d.entradas }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+
+{# ---------- De donde viene y a donde se va ---------- #}
+<div class="rejilla-mitades">
+  <section class="o-hoja">
+    <div class="hoja-cabecera">
+      <h2>De donde vienen los ingresos</h2>
+      <a href="{% url 'ventas:venta_list' %}" class="ver-mas">Cobros del dia</a>
+    </div>
+    {% if mes_por_tipo %}
+      <ul class="ranking ranking-dinero">
+        {% for f in mes_por_tipo %}
+          <li>
+            <span class="etiqueta">{{ f.nombre }}</span>
+            <span class="pista"><i class="r-ingresos" style="width:{{ f.ancho }}%"></i></span>
+            <span class="cifra">${{ f.monto|floatformat:0|intcomma }} <small>{{ f.parte }}%</small></span>
+          </li>
+        {% endfor %}
+      </ul>
+      <h3 class="subtitulo-panel">Forma de pago</h3>
+      <ul class="ranking ranking-dinero">
+        {% for f in mes_por_metodo %}
+          <li>
+            <span class="etiqueta">{{ f.nombre }}</span>
+            <span class="pista"><i class="r-ingresos" style="width:{{ f.ancho }}%"></i></span>
+            <span class="cifra">${{ f.monto|floatformat:0|intcomma }} <small>{{ f.parte }}%</small></span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="nota-vacia">Sin cobros en este periodo.</p>
+    {% endif %}
+  </section>
+
+  <section class="o-hoja">
+    <div class="hoja-cabecera">
+      <h2>En que se gasto</h2>
+      <a href="{% url 'ventas:salida_list' %}?desde={{ mes_inicio|date:'Y-m-d' }}&hasta={{ mes_hasta|date:'Y-m-d' }}" class="ver-mas">Ver salidas</a>
+    </div>
+    {% if mes_salidas_cat %}
+      <ul class="ranking ranking-dinero">
+        {% for f in mes_salidas_cat %}
+          <li>
+            <span class="etiqueta">{{ f.nombre }}</span>
+            <span class="pista"><i class="r-salidas" style="width:{{ f.ancho }}%"></i></span>
+            <span class="cifra">${{ f.monto|floatformat:0|intcomma }} <small>{{ f.parte }}%</small></span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="nota-vacia">Sin salidas registradas en este periodo.
+        <a href="{% url 'ventas:salida_create' %}">Registrar una</a>.</p>
+    {% endif %}
+  </section>
+</div>
+{% endif %}
+
+{# ---------- Asistencia ---------- #}
+<div class="rejilla-asistencia">
+  <section class="o-hoja panel-grafica">
+    <div class="hoja-cabecera">
+      <h2>Entradas por dia</h2>
+      <a href="{% url 'clientes:asistencia_list' %}" class="ver-mas">Ver historial</a>
+    </div>
+    <div class="grafica-dias una-serie">
+      <div class="eje-y" aria-hidden="true">
+        {% for t in eje_entradas %}<span>{{ t }}</span>{% endfor %}
+      </div>
+      <div class="lienzo" style="--columnas: {{ mes_dias|length }}">
+        {% for d in mes_dias %}
+          <div class="col {% if d.futuro %}futuro{% endif %} {% if d.hoy %}es-hoy{% endif %}"
+               tabindex="{% if d.futuro %}-1{% else %}0{% endif %}"
+               aria-label="{{ d.dia|date:'j \d\e F' }}: {{ d.entradas }} entradas">
+            <div class="barras"><i class="b-entradas" style="height: {{ d.alto_entradas|stringformat:'s' }}%"></i></div>
+            <span class="dia">{{ d.dia|date:'j' }}</span>
+            {% if not d.futuro %}
+              <div class="tip">
+                <strong>{{ d.dia|date:'D j \d\e M'|capfirst }}</strong>
+                <span><i class="punto punto-entradas"></i>Entradas <b>{{ d.entradas }}</b></span>
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="nota-grafica">Promedio: <b>{{ promedio_entradas }}</b> entradas al dia.</p>
+  </section>
+
+  <section class="o-hoja panel-grafica">
+    <div class="hoja-cabecera">
+      <h2>Horas pico</h2>
+      {% if hora_pico is not None %}
+        <span class="pill pill-gris">Mas concurrida: {{ hora_pico }}:00</span>
+      {% endif %}
+    </div>
+    {% if hora_pico is not None %}
+      <div class="barras-horas">
+        {% for f in mes_horas %}
+          <div class="hora {% if f.pico %}es-pico{% endif %}" tabindex="0"
+               aria-label="{{ f.hora }}:00, {{ f.valor }} entradas">
+            <i style="height: {{ f.alto }}%"></i>
+            <span>{{ f.hora }}</span>
+            <div class="tip"><strong>{{ f.hora }}:00 a {{ f.hora|add:1 }}:00</strong><span>Entradas <b>{{ f.valor }}</b></span></div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="nota-vacia">Todavia no hay entradas este mes.</p>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- Lo mas vendido ---------- #}
+<section class="o-hoja">
+  <div class="hoja-cabecera">
+    <h2>Lo mas vendido del mes</h2>
+    <a href="{% url 'ventas:pos' %}" class="ver-mas">Abrir punto de venta</a>
+  </div>
+  {% if top_productos %}
+    <ul class="ranking">
+      {% for fila in top_productos %}
+        <li>
+          <span class="etiqueta">{{ fila.producto__nombre }}</span>
+          <span class="pista"><i style="width:{{ fila.ancho }}%"></i></span>
+          <span class="cifra">{{ fila.piezas }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="nota-vacia">Sin ventas de productos este mes.</p>
+  {% endif %}
+</section>
+
+{% if es_admin %}
+{# ---------- Ventana del reporte en Excel ---------- #}
+<dialog class="o-modal modal-reporte" id="modal-reporte">
+  <form method="get" action="{% url 'core:reporte_excel' %}" data-reporte>
+    <h2>Descargar reporte en Excel</h2>
+    <p class="ayuda">Ingresos, salidas y asistencia, con el detalle de cada movimiento.</p>
+    {% if sucursal_vista %}<input type="hidden" name="sucursal" value="{{ sucursal_vista.pk }}">{% endif %}
+
+    <div class="segmentado" role="radiogroup" aria-label="Periodo">
+      <label><input type="radio" name="modo" value="mes" checked> Un mes</label>
+      <label><input type="radio" name="modo" value="rango"> Rango de fechas</label>
+    </div>
+
+    <div data-modo="mes">
+      <label for="reporte-mes" class="separado">Mes</label>
+      <input type="month" id="reporte-mes" name="mes"
+             value="{{ mes_inicio|date:'Y-m' }}" max="{{ hoy_iso|slice:':7' }}">
+    </div>
+    <div data-modo="rango" hidden>
+      <div class="rango-dos">
+        <div>
+          <label for="reporte-desde" class="separado">Desde</label>
+          <input type="date" id="reporte-desde" name="desde"
+                 value="{{ mes_inicio|date:'Y-m-d' }}" max="{{ hoy_iso }}" disabled>
+        </div>
+        <div>
+          <label for="reporte-hasta" class="separado">Hasta</label>
+          <input type="date" id="reporte-hasta" name="hasta"
+                 value="{{ mes_hasta|date:'Y-m-d' }}" max="{{ hoy_iso }}" disabled>
+        </div>
+      </div>
+    </div>
+    <p class="ayuda" style="margin:14px 0 0">
+      Hojas: Resumen, Por dia (con grafica), Ingresos, Salidas y Asistencias.
+      {% if sucursal_vista %}Solo de {{ sucursal_vista.nombre }}.{% endif %}
+    </p>
+
+    <div class="o-modal-acciones">
+      <button type="button" class="btn" data-cerrar-reporte>Cancelar</button>
+      <button type="submit" class="btn btn-primario">Descargar</button>
+    </div>
+  </form>
+</dialog>
+<script>
+  (function () {
+    var modal = document.getElementById('modal-reporte');
+    var abrir = document.querySelector('[data-abrir-reporte]');
+    if (!modal || !abrir) return;
+    var form = modal.querySelector('form');
+    abrir.addEventListener('click', function () { modal.showModal(); });
+    modal.querySelector('[data-cerrar-reporte]').addEventListener('click', function () { modal.close(); });
+    // Solo viajan los campos del modo elegido.
+    form.addEventListener('change', function (e) {
+      if (e.target.name !== 'modo') return;
+      var modo = e.target.value;
+      modal.querySelectorAll('[data-modo]').forEach(function (bloque) {
+        var activo = bloque.getAttribute('data-modo') === modo;
+        bloque.hidden = !activo;
+        bloque.querySelectorAll('input').forEach(function (i) { i.disabled = !activo; });
+      });
+    });
+    // La descarga no cambia de pagina: se cierra la ventana al pedirla.
+    form.addEventListener('submit', function () { setTimeout(function () { modal.close(); }, 300); });
+  })();
+</script>
+{% endif %}

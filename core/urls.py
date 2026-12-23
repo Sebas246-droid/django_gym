@@ -2,6 +2,7 @@ from django.http import JsonResponse
 from django.urls import path
 
 from core import views
+from core.reporte_excel import ReporteExcelView
 
 
 def salud(request):
@@ -16,6 +17,7 @@ urlpatterns = [
     path('', views.InicioPublicoView.as_view(), name='inicio'),
     path('g/<slug:slug>/', views.LandingView.as_view(), name='landing'),
     path('tablero/', views.DashboardView.as_view(), name='dashboard'),
+    path('tablero/reporte.xlsx', ReporteExcelView.as_view(), name='reporte_excel'),
 
     # Sitio publico del gym
     path('sitio/', views.SitioUpdateView.as_view(), name='sitio'),

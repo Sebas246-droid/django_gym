@@ -1,0 +1,4 @@
+{% comment %}
+Cambio contra el mismo tramo del mes anterior. En salidas subir es malo: el
+color dice si es buena o mala noticia, el signo dice hacia donde fue.
+{% endcomment %}{% if v is None %}sin datos del mes anterior{% elif v > 0 %}<span class="delta {% if sube_bien %}delta-sube{% else %}delta-baja{% endif %}">&#9650; {{ v }}%</span> vs mes anterior{% elif v < 0 %}<span class="delta {% if sube_bien %}delta-baja{% else %}delta-sube{% endif %}">&#9660; {{ v|stringformat:'s'|cut:'-' }}%</span> vs mes anterior{% else %}igual que el mes anterior{% endif %}

@@ -24,6 +24,7 @@ from core.mixins import (
     SuperUserRequiredMixin,
 )
 from core.models import Gym, GymImagen, Plan, Sucursal
+from core.reportes import Periodo, fin_de_mes, mes_anterior, mes_de, variacion
 from core.roles import ADMINISTRADOR
 from ventas.models import Venta, VentaDetalle
 
@@ -267,7 +268,123 @@ class DashboardView(GymRequiredMixin, TemplateView):
         tope_top = max([fila['piezas'] for fila in ctx['top_productos']] + [1])
         for fila in ctx['top_productos']:
             fila['ancho'] = round(fila['piezas'] * 100 / tope_top)
+
+        ctx.update(self._el_mes(gym, hoy, sede))
         return ctx
+
+    # --- El mes: ventas, salidas y asistencia -------------------------------
+
+    @staticmethod
+    def _escala(techo):
+        """Un tope redondo para el eje, cerca del dia mas alto."""
+        if techo <= 0:
+            return 1
+        potencia = 10 ** (len(str(int(techo))) - 1)
+        for paso in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+            if techo <= paso * potencia:
+                return paso * potencia
+        return 10 * potencia
+
+    @staticmethod
+    def _ranking(pares):
+        tope = max([monto for _, monto in pares] + [1])
+        total = sum(monto for _, monto in pares) or 1
+        return [
+            {
+                'nombre': nombre,
+                'monto': monto,
+                'ancho': max(round(monto * 100 / tope), 2),
+                'parte': round(monto * 100 / total),
+            }
+            for nombre, monto in pares
+        ]
+
+    def _el_mes(self, gym, hoy, sede):
+        """
+        El mes elegido (el que corre si no se pide otro), comparado contra el
+        mismo tramo del mes anterior: del 1 al 22 contra del 1 al 22, no
+        contra el mes completo, o todo mes en curso se veria en caida.
+        """
+        inicio = min(mes_de(self.request.GET.get('mes'), hoy), hoy.replace(day=1))
+        fin = fin_de_mes(inicio)
+        hasta = min(fin, hoy)
+        periodo = Periodo(gym, inicio, hasta, sede)
+
+        antes_inicio = mes_anterior(inicio)
+        antes = Periodo(
+            gym,
+            antes_inicio,
+            min(antes_inicio + (hasta - inicio), fin_de_mes(antes_inicio)),
+            sede,
+        )
+
+        # Todo el mes en el eje; los dias que no han llegado quedan vacios.
+        por_dia = {d['dia']: d for d in periodo.por_dia}
+        techo = self._escala(
+            max([max(d['ingresos'], d['salidas']) for d in periodo.por_dia] + [0])
+        )
+        techo_entradas = self._escala(max([d['entradas'] for d in periodo.por_dia] + [0]))
+        dias = []
+        dia = inicio
+        while dia <= fin:
+            d = por_dia.get(dia)
+            dias.append({
+                'dia': dia,
+                'futuro': d is None,
+                'hoy': dia == hoy,
+                'ingresos': d['ingresos'] if d else 0,
+                'salidas': d['salidas'] if d else 0,
+                'utilidad': d['utilidad'] if d else 0,
+                'entradas': d['entradas'] if d else 0,
+                'alto_ingresos': round((d['ingresos'] if d else 0) * 100 / techo, 1),
+                'alto_salidas': round((d['salidas'] if d else 0) * 100 / techo, 1),
+                'alto_entradas': round((d['entradas'] if d else 0) * 100 / techo_entradas, 1),
+            })
+            dia += timezone.timedelta(days=1)
+
+        # Horas pico: de la primera a la ultima hora con entradas (6 a 22 si
+        # todavia no hay datos), para no dibujar la madrugada vacia.
+        horas = periodo.entradas_por_hora
+        primera = min(list(horas) + [6])
+        ultima = max(list(horas) + [22])
+        tope_hora = max(list(horas.values()) + [1])
+        pico = max(horas, key=horas.get) if horas else None
+        franjas = [
+            {
+                'hora': h,
+                'valor': horas.get(h, 0),
+                'alto': max(round(horas.get(h, 0) * 100 / tope_hora), 2),
+                'pico': h == pico,
+            }
+            for h in range(primera, ultima + 1)
+        ]
+
+        siguiente = (fin + timezone.timedelta(days=1))
+        return {
+            'mes_inicio': inicio,
+            'mes_hasta': hasta,
+            'mes_anterior': antes_inicio,
+            'mes_siguiente': siguiente if siguiente <= hoy else None,
+            'mes_en_curso': inicio == hoy.replace(day=1),
+            'mes': periodo,
+            'mes_utilidad': periodo.utilidad,
+            'var_ingresos': variacion(periodo.total_ingresos, antes.total_ingresos),
+            'var_salidas': variacion(periodo.total_salidas, antes.total_salidas),
+            'var_entradas': variacion(periodo.total_entradas, antes.total_entradas),
+            'mes_dias': dias,
+            'eje_dinero': [techo, techo / 2, 0],
+            'eje_entradas': [techo_entradas, techo_entradas // 2 if techo_entradas > 1 else '', 0],
+            'mes_horas': franjas,
+            'hora_pico': pico,
+            'mes_por_tipo': self._ranking(periodo.ingresos_por_tipo),
+            'mes_por_metodo': self._ranking(periodo.ingresos_por_metodo),
+            'mes_salidas_cat': self._ranking(periodo.salidas_por_categoria),
+            'promedio_entradas': (
+                round(periodo.total_entradas / len(periodo.dias), 1)
+                if periodo.dias else 0
+            ),
+            'hoy_iso': hoy.isoformat(),
+        }
 
 
 # --- Panel SaaS (super administrador) ------------------------------------
