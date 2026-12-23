@@ -15,27 +15,33 @@
 <div class="pos">
 
   <section class="pos-catalogo">
-    <form method="get" class="pos-filtros" data-buscar-vivo>
+    {% comment %}
+    Busca mientras se escribe y las categorias son botones de un toque: en el
+    iPad un desplegable eran dos toques y un menu que tapaba la pantalla.
+    Sin JavaScript siguen funcionando como enlaces y como formulario.
+    {% endcomment %}
+    <form method="get" class="pos-filtros" data-buscar-vivo
+          data-categoria-inicial="{{ categoria_id }}">
       <input type="search" name="q" value="{{ q }}" autocomplete="off"
              placeholder="Buscar producto, codigo o marca" autofocus>
-      <select name="categoria" onchange="this.form.submit()">
-        <option value="">Todas las categorias</option>
-        {% for c in categorias %}
-          <option value="{{ c.pk }}" {% if categoria_id == c.pk|stringformat:'s' %}selected{% endif %}>
-            {{ c.nombre }}
-          </option>
-        {% endfor %}
-      </select>
-      <button type="submit" class="btn">Buscar</button>
-      {% if q or categoria_id %}
-        <a href="{% url 'ventas:pos' %}" class="btn">Limpiar</a>
-      {% endif %}
+      <input type="hidden" name="categoria" value="{{ categoria_id }}">
     </form>
+    {% if categorias %}
+      <nav class="pos-categorias" aria-label="Categorias">
+        <a href="?q={{ q|urlencode }}" data-cat=""
+           class="{% if not categoria_id %}activa{% endif %}">Todas</a>
+        {% for c in categorias %}
+          <a href="?q={{ q|urlencode }}&categoria={{ c.pk }}" data-cat="{{ c.pk }}"
+             class="{% if categoria_id == c.pk|stringformat:'s' %}activa{% endif %}">{{ c.nombre }}</a>
+        {% endfor %}
+      </nav>
+    {% endif %}
 
     <div class="pos-rejilla">
       {% for p in productos %}
         <form method="post" action="{% url 'ventas:pos_agregar' p.pk %}"
-              data-buscar="{{ p.nombre }} {{ p.codigo }} {{ p.marca }} {{ p.categoria.nombre }}">
+              data-buscar="{{ p.nombre }} {{ p.codigo }} {{ p.marca }} {{ p.categoria.nombre }}"
+              data-categoria="{{ p.categoria_id }}">
           {% csrf_token %}
           <input type="hidden" name="q" value="{{ q }}">
           <input type="hidden" name="categoria" value="{{ categoria_id }}">
