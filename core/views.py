@@ -270,48 +270,7 @@ class DashboardView(GymRequiredMixin, TemplateView):
             fila['ancho'] = round(fila['piezas'] * 100 / tope_top)
 
         ctx.update(self._el_mes(gym, hoy, sede))
-        ctx.update(self._recepcion(gym, hoy, sede))
         return ctx
-
-    def _recepcion(self, gym, hoy, sede):
-        """
-        La columna de la derecha: lo que paso hoy en el piso, en orden, y el
-        corte parcial por forma de pago. Es lo que recepcion mira entre socio
-        y socio, sin abrir el historial ni el corte.
-        """
-        dia = Periodo(gym, hoy, hoy, sede)
-        eventos = []
-        for f in dia.ingresos:
-            eventos.append({
-                'momento': f['fecha'],
-                'titulo': f"{f['cliente']} · {f['concepto']}",
-                'meta': f"${f['importe']:,.0f}".replace(',', ' '),
-                'tipo': 'cobro',
-            })
-        movimientos = self._de_la_sede(
-            Asistencia.objects.filter(gym=gym, fecha_hora__date=hoy)
-        ).select_related('cliente').order_by('-fecha_hora')[:40]
-        for a in movimientos:
-            if a.cliente.es_staff:
-                meta = 'Staff entra' if a.tipo == Asistencia.ENTRADA else 'Staff sale'
-            else:
-                meta = 'Entro' if a.tipo == Asistencia.ENTRADA else 'Salio'
-            eventos.append({
-                'momento': timezone.localtime(a.fecha_hora),
-                'titulo': a.cliente.nombre,
-                'meta': meta,
-                'tipo': 'entrada' if a.tipo == Asistencia.ENTRADA else 'salida',
-            })
-        eventos.sort(key=lambda e: e['momento'], reverse=True)
-        metodos = dict(dia.ingresos_por_metodo)
-        return {
-            'actividad': eventos[:14],
-            'actividad_total': len(eventos),
-            'corte_hoy': [
-                (nombre, metodos.get(nombre, 0))
-                for nombre in ('Efectivo', 'Tarjeta', 'Transferencia')
-            ],
-        }
 
     # --- El mes: ventas, salidas y asistencia -------------------------------
 
@@ -409,10 +368,6 @@ class DashboardView(GymRequiredMixin, TemplateView):
             'mes_en_curso': inicio == hoy.replace(day=1),
             'mes': periodo,
             'mes_utilidad': periodo.utilidad,
-            'margen': (
-                round(periodo.utilidad * 100 / periodo.total_ingresos)
-                if periodo.total_ingresos else None
-            ),
             'var_ingresos': variacion(periodo.total_ingresos, antes.total_ingresos),
             'var_salidas': variacion(periodo.total_salidas, antes.total_salidas),
             'var_entradas': variacion(periodo.total_entradas, antes.total_entradas),

@@ -19,11 +19,41 @@
       }
     </style>
   {% endif %}
+  {% comment %}
+  El menu plegado se recuerda en el navegador. Se aplica antes de pintar para
+  que la pagina no abra con el menu abierto y luego brinque.
+  {% endcomment %}
+  <script>
+    try { if (localStorage.getItem('menu-plegado') === '1') document.documentElement.classList.add('menu-plegado'); } catch (e) {}
+  </script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
 
 <div class="app">
+  <script>
+    (function () {
+      var raiz = document.documentElement;
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-plegar-menu]');
+        if (!b) return;
+        var plegado = raiz.classList.toggle('menu-plegado');
+        try { localStorage.setItem('menu-plegado', plegado ? '1' : '0'); } catch (err) {}
+        b.setAttribute('aria-pressed', plegado);
+        b.title = plegado ? 'Fijar menu' : 'Ocultar menu';
+        b.setAttribute('aria-label', b.title);
+        b.blur();
+      });
+      document.addEventListener('DOMContentLoaded', function () {
+        var b = document.querySelector('[data-plegar-menu]');
+        if (b && raiz.classList.contains('menu-plegado')) {
+          b.setAttribute('aria-pressed', 'true');
+          b.title = 'Fijar menu';
+          b.setAttribute('aria-label', b.title);
+        }
+      });
+    })();
+  </script>
 
   <aside class="lateral">
     <a href="{% url 'core:dashboard' %}" class="marca">
@@ -36,6 +66,14 @@
       </span>
       <span class="nombre">{{ gym_actual.nombre|default:'GymPilot' }}</span>
     </a>
+    {% comment %}
+    Plegado, el menu queda como una tira de iconos y se abre solo al pasar el
+    cursor encima: la pantalla gana espacio cuando no se esta usando.
+    {% endcomment %}
+    <button type="button" class="plegar-menu" data-plegar-menu
+            title="Ocultar menu" aria-label="Ocultar menu" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="m15.5 10-2 2 2 2"/></svg>
+    </button>
 
     {% comment %}
     Cuatro entradas de diario y el resto detras de "Mas". Antes eran trece a la
@@ -126,7 +164,6 @@
       {% endif %}
     </header>
 
-    {% block cabecera %}
     <header class="cabecera">
       <div class="titulos">
         <div class="migas">
@@ -140,7 +177,6 @@
         {% block acciones %}{% endblock %}
       </div>
     </header>
-    {% endblock cabecera %}
 
     {% if messages %}
       <div class="o-mensajes">

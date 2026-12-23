@@ -2,239 +2,182 @@
 {% load humanize %}
 
 {% block title %}Tablero - GymPilot{% endblock %}
+{% block migas %}/ <span>Tablero</span>{% endblock %}
+{% block encabezado %}Hola, {{ user.first_name|default:user.username }}{% endblock %}
 
-{% block extra_head %}
-  {# Solo el tablero: titulos condensados y cifras en tipografia de maquina. #}
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-        rel="stylesheet">
+{% block acciones %}
+  <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Punto de venta</a>
+  <a href="{% url 'clientes:clientemembresia_create' %}" class="btn">Vender membresia</a>
+  <a href="{% url 'clientes:checkin' %}" class="btn">Kiosco</a>
+  {% if es_admin %}
+    <button type="button" class="btn" data-abrir-reporte>Descargar Excel</button>
+  {% endif %}
+  {% if varias_sucursales %}
+    {% comment %}
+    Abre en el gimnasio completo, que es lo que quiere ver el dueno. Elegir una
+    sede acota TODAS las cifras de esta pantalla, no solo algunas.
+    {% endcomment %}
+    <form method="get" class="filtro-sede">
+      <select name="sucursal" onchange="this.form.submit()"
+              aria-label="Sucursal del tablero">
+        <option value="">Todas las sucursales</option>
+        {% for s in sucursales %}
+          <option value="{{ s.pk }}"
+            {% if sucursal_vista and sucursal_vista.pk == s.pk %}selected{% endif %}>
+            {{ s.nombre }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+  {% endif %}
 {% endblock %}
 
-{% comment %}
-  Consola de operacion: una sola hoja con renglones divididos por lineas finas,
-  sin tarjetas flotando. A la izquierda lo que se decide (cifras, cobranza y el
-  flujo del mes); a la derecha lo que pasa ahora mismo en recepcion.
-{% endcomment %}
-{% block cabecera %}{% endblock %}
-
 {% block content %}
-<div class="cs">
 
-<main class="cs-principal">
+{# ---------- 3. Los KPIs ---------- #}
+<h2 class="rotulo-seccion">Hoy</h2>
+{% comment %}
+  Cuatro cifras. Eran seis, y dos se repetian: las membresias del dia ya salian
+  en el pie de los ingresos, y "ultimos 7 dias" marcaba lo mismo que hoy en
+  cuanto el movimiento era poco.
 
-  {# ---------- Encabezado ---------- #}
-  <section class="cs-encabezado">
-    <div>
-      <h1 class="cs-titulo">Hola, {{ user.first_name|default:user.username }}</h1>
-      <p class="cs-mono cs-tenue">{% now 'l j \d\e F Y' %} &middot; {{ sucursal_vista.nombre|default:gym_actual.nombre }}</p>
+  Debajo de cada una va un dato, nunca la definicion de la cifra: lo que explica
+  que es cada cosa se lee una vez en la vida y estorba todas las mananas.
+{% endcomment %}
+<div class="o-tarjetas tarjetas-tablero">
+
+  <a href="{% url 'ventas:venta_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Ingresos de hoy</div>
+    <div class="valor">{{ ingresos_hoy|floatformat:0|intcomma }}</div>
+    <div class="pie">
+      {{ membresias_vendidas_hoy }} membresia{{ membresias_vendidas_hoy|pluralize:"s" }}
+      y {{ ventas_hoy }} venta{{ ventas_hoy|pluralize:"s" }}
     </div>
-    <div class="cs-acciones">
-      <a href="{% url 'ventas:pos' %}" class="cs-btn cs-btn-fuerte">Punto de venta</a>
-      <a href="{% url 'clientes:clientemembresia_create' %}" class="cs-btn cs-btn-negro">Vender membresia</a>
-      <a href="{% url 'clientes:checkin' %}" class="cs-btn">Kiosco</a>
-      {% if varias_sucursales %}
-        <form method="get" class="cs-sede">
-          {% if request.GET.mes %}<input type="hidden" name="mes" value="{{ request.GET.mes }}">{% endif %}
-          <select name="sucursal" onchange="this.form.submit()" aria-label="Sucursal del tablero">
-            <option value="">Todas las sucursales</option>
-            {% for s in sucursales %}
-              <option value="{{ s.pk }}" {% if sucursal_vista and sucursal_vista.pk == s.pk %}selected{% endif %}>{{ s.nombre }}</option>
-            {% endfor %}
-          </select>
-        </form>
+  </a>
+
+  <a href="{% url 'clientes:asistencia_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Entradas de hoy</div>
+    <div class="valor">{{ asistencias_hoy }}</div>
+    <div class="pie">
+      {% if variacion_entradas > 0 %}
+        <span class="delta delta-sube">+{{ variacion_entradas }}</span> vs ayer
+      {% elif variacion_entradas < 0 %}
+        <span class="delta delta-baja">{{ variacion_entradas }}</span> vs ayer
+      {% else %}
+        igual que ayer
       {% endif %}
     </div>
-  </section>
+  </a>
 
-  {# ---------- Cifras de hoy: un renglon, cuatro columnas ---------- #}
-  <section class="cs-kpis" aria-label="Indicadores de hoy">
-    <a href="{% url 'ventas:venta_list' %}" class="cs-kpi">
-      <span class="cs-etiqueta">Ingresos de hoy</span>
-      <span class="cs-cifra">${{ ingresos_hoy|floatformat:0|intcomma }}</span>
-      <span class="cs-nota">
-        {{ membresias_vendidas_hoy }} membresia{{ membresias_vendidas_hoy|pluralize }} &middot;
-        {{ ventas_hoy }} venta{{ ventas_hoy|pluralize }}
-      </span>
-    </a>
-    <a href="{% url 'clientes:asistencia_list' %}" class="cs-kpi">
-      <span class="cs-etiqueta">En el gimnasio ahora <i class="cs-senal" aria-hidden="true"></i></span>
-      <span class="cs-cifra">{{ dentro_ahora }}</span>
-      <span class="cs-nota">
-        de {{ asistencias_hoy }} entrada{{ asistencias_hoy|pluralize }} hoy
-        {% if variacion_entradas > 0 %}<b class="cs-bien">(+{{ variacion_entradas }} vs ayer)</b>
-        {% elif variacion_entradas < 0 %}<b class="cs-mal">({{ variacion_entradas }} vs ayer)</b>{% endif %}
-      </span>
-    </a>
-    <a href="{% url 'clientes:cliente_list' %}" class="cs-kpi">
-      <span class="cs-etiqueta">Socios activos</span>
-      <span class="cs-cifra">{{ clientes_total }}</span>
-      <span class="cs-nota">{{ membresias_vigentes }} al corriente &middot; {{ sin_membresia }} sin membresia</span>
-    </a>
-    {% if es_admin %}
-      <div class="cs-kpi">
-        <span class="cs-etiqueta">Utilidad del mes</span>
-        <span class="cs-cifra {% if mes_utilidad < 0 %}cs-mal{% else %}cs-bien{% endif %}">
-          {% if mes_utilidad < 0 %}&minus;{% endif %}${{ mes_utilidad|stringformat:'s'|cut:'-'|floatformat:0|intcomma }}
-        </span>
-        <span class="cs-nota">
-          {{ mes_inicio|date:'M'|capfirst }} 1&ndash;{{ mes_hasta|date:'j' }}
-          {% if margen is not None %}&middot; <b class="{% if margen < 0 %}cs-mal{% else %}cs-bien{% endif %}">{{ margen }}% margen</b>{% endif %}
-        </span>
-      </div>
-    {% else %}
-      <div class="cs-kpi">
-        <span class="cs-etiqueta">Entradas del mes</span>
-        <span class="cs-cifra">{{ mes.total_entradas }}</span>
-        <span class="cs-nota">{{ promedio_entradas }} al dia &middot; {{ mes.socios_distintos }} socios</span>
-      </div>
-    {% endif %}
-  </section>
-
-  {# ---------- Cobranza: por vencer y vencidas en un solo libro ---------- #}
-  <section class="cs-bloque" data-cobranza>
-    <div class="cs-bloque-cabecera">
-      <h2 class="cs-h2">Cobranza y renovaciones</h2>
-      <div class="cs-pestanas" role="tablist">
-        <button type="button" class="activa" data-filtro="todos">Todos ({{ por_vencer_total|add:vencidos_total }})</button>
-        <button type="button" data-filtro="pronto">Por vencer ({{ por_vencer_total }})</button>
-        <button type="button" data-filtro="vencida">Vencidas ({{ vencidos_total }})</button>
-      </div>
+  <div class="o-kpi">
+    <div class="etiqueta">En el gimnasio ahora</div>
+    <div class="valor">{{ dentro_ahora }}</div>
+    <div class="pie">
+      de {{ asistencias_hoy }} que entr{{ asistencias_hoy|pluralize:"o,aron" }} hoy
     </div>
-    {% if por_vencer or vencidos %}
-      <ul class="cs-libro">
-        {% for cm in por_vencer %}
-          <li data-estado="pronto">
-            <div class="cs-quien">
-              <a href="{% url 'clientes:cliente_detail' cm.cliente.pk %}">{{ cm.cliente.nombre }}</a>
-              <span class="cs-mono cs-tenue">{{ cm.membresia.nombre }}{% if cm.cliente.telefono %} &middot; {{ cm.cliente.telefono }}{% endif %}</span>
-            </div>
-            <span class="cs-marca">
-              {% if cm.dias <= 0 %}Vence hoy{% elif cm.dias == 1 %}Manana{% else %}En {{ cm.dias }} dias{% endif %}
-            </span>
-            <div class="cs-botones">
-              {% if cm.cliente.telefono %}
-                <a class="cs-btn cs-btn-chico cs-btn-suave" target="_blank" rel="noopener"
-                   href="https://wa.me/52{{ cm.cliente.telefono|slice:'-10:' }}">WhatsApp</a>
-              {% endif %}
-              <a class="cs-btn cs-btn-chico cs-btn-negro"
-                 href="{% url 'clientes:clientemembresia_create' %}?cliente={{ cm.cliente.pk }}">Renovar</a>
-            </div>
-          </li>
-        {% endfor %}
-        {% for c in vencidos %}
-          <li data-estado="vencida">
-            <div class="cs-quien">
-              <a href="{% url 'clientes:cliente_detail' c.pk %}">{{ c.nombre }}</a>
-              <span class="cs-mono cs-tenue">{{ c.telefono|default:'Sin telefono' }}</span>
-            </div>
-            <span class="cs-marca cs-marca-alerta">
-              {% if c.dias_vencida == 1 %}Vencio ayer{% else %}&minus;{{ c.dias_vencida }} dias{% endif %}
-            </span>
-            <div class="cs-botones">
-              {% if c.telefono %}
-                <a class="cs-btn cs-btn-chico" href="tel:{{ c.telefono }}">Llamar</a>
-                <a class="cs-btn cs-btn-chico cs-btn-suave" target="_blank" rel="noopener"
-                   href="https://wa.me/52{{ c.telefono|slice:'-10:' }}">WhatsApp</a>
-              {% endif %}
-              <a class="cs-btn cs-btn-chico cs-btn-negro"
-                 href="{% url 'clientes:clientemembresia_create' %}?cliente={{ c.pk }}">Renovar</a>
-            </div>
-          </li>
-        {% endfor %}
-      </ul>
-      <p class="cs-vacio" data-vacio hidden>Sin registros en esta vista.</p>
-      {% if por_vencer_total > por_vencer|length or vencidos_total > vencidos|length %}
-        <div class="cs-pie-bloque">
-          {% if por_vencer_total > por_vencer|length %}
-            <a href="{% url 'clientes:cliente_list' %}?estado=por_vencer">Ver los {{ por_vencer_total }} por vencer &rarr;</a>
-          {% endif %}
-          {% if vencidos_total > vencidos|length %}
-            <a href="{% url 'clientes:cliente_list' %}?estado=vencida">Ver las {{ vencidos_total }} vencidas &rarr;</a>
-          {% endif %}
-        </div>
-      {% endif %}
-    {% else %}
-      <p class="cs-vacio">Nadie por vencer en los proximos {{ dias_aviso }} dias ni con la membresia vencida.</p>
-    {% endif %}
-  </section>
-
-  {% include 'core/_tablero_mes.html' %}
-
-</main>
-
-{# ---------- Monitor de recepcion ---------- #}
-<aside class="cs-lateral">
-  <div class="cs-bloque-cabecera">
-    <h2 class="cs-h2">Monitor de recepcion</h2>
-    <span class="cs-envivo">En vivo</span>
   </div>
 
-  <form method="post" action="{% url 'clientes:checkin' %}" class="cs-acceso">
-    {% csrf_token %}
-    <label for="cs-numero" class="cs-etiqueta">Acceso rapido</label>
-    <div class="cs-acceso-fila">
-      <input type="text" id="cs-numero" name="numero_usuario" inputmode="numeric"
-             pattern="[0-9]*" data-solo-numeros autocomplete="off"
-             placeholder="Numero de socio" required>
-      <button type="submit" class="cs-btn cs-btn-negro">Registrar</button>
+  <a href="{% url 'clientes:cliente_list' %}" class="o-kpi kpi-enlace">
+    <div class="etiqueta">Socios activos</div>
+    <div class="valor">{{ clientes_total }}</div>
+    <div class="pie">
+      {{ membresias_vigentes }} al corriente &middot;
+      {{ sin_membresia }} sin membresia
     </div>
-  </form>
-
-  <div class="cs-subcabecera">
-    <span class="cs-etiqueta">Actividad de hoy</span>
-    <span class="cs-mono cs-tenue">{{ actividad_total }} evento{{ actividad_total|pluralize }}</span>
-  </div>
-  {% if actividad %}
-    <ul class="cs-actividad">
-      {% for e in actividad %}
-        <li>
-          <span class="cs-mono cs-tenue">{{ e.momento|date:'H:i' }}</span>
-          <span class="cs-evento">{{ e.titulo }}</span>
-          <span class="cs-mono cs-evento-meta cs-evento-{{ e.tipo }}">{{ e.meta }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <p class="cs-vacio">Todavia no hay movimiento hoy.</p>
-  {% endif %}
-
-  <div class="cs-corte">
-    <span class="cs-etiqueta">Corte parcial de caja &middot; hoy</span>
-    <div class="cs-corte-fila">
-      {% for nombre, monto in corte_hoy %}
-        <div>
-          <span class="cs-mono cs-tenue">{{ nombre }}</span>
-          <b class="cs-mono">${{ monto|floatformat:0|intcomma }}</b>
-        </div>
-      {% endfor %}
-    </div>
-    <a href="{% url 'ventas:venta_list' %}" class="cs-enlace">Ver cobros del dia &rarr;</a>
-  </div>
-</aside>
+  </a>
 
 </div>
 
-<script>
-  // Pestanas de cobranza: filtran la lista sin recargar.
-  (function () {
-    var bloque = document.querySelector('[data-cobranza]');
-    if (!bloque) return;
-    var filas = bloque.querySelectorAll('[data-estado]');
-    var vacio = bloque.querySelector('[data-vacio]');
-    bloque.querySelectorAll('[data-filtro]').forEach(function (boton) {
-      boton.addEventListener('click', function () {
-        var filtro = boton.getAttribute('data-filtro');
-        bloque.querySelectorAll('[data-filtro]').forEach(function (b) {
-          b.classList.toggle('activa', b === boton);
-        });
-        var visibles = 0;
-        filas.forEach(function (f) {
-          var ok = filtro === 'todos' || f.getAttribute('data-estado') === filtro;
-          f.hidden = !ok;
-          if (ok) visibles++;
-        });
-        if (vacio) vacio.hidden = visibles > 0;
-      });
-    });
-  })();
-</script>
+{% comment %}
+  El orden de la pantalla es el orden del cobro: lo que se puede salvar con una
+  llamada va primero, lo que ya se perdio despues, y las cifras al final. Quien
+  entra al tablero en la manana sale con la lista de a quien hablarle.
+{% endcomment %}
+<div class="rejilla-cobranza">
+
+  {# ---------- 1. Por vencer ---------- #}
+  <section class="o-hoja tarjeta-cobranza">
+    <div class="hoja-cabecera">
+      <h2>Por vencer</h2>
+      <span class="pill {% if por_vencer_total %}pill-aviso{% else %}pill-gris{% endif %}">
+        {{ por_vencer_total }}
+      </span>
+    </div>
+    {% if por_vencer %}
+      <ul class="fila-lista">
+        {% for cm in por_vencer %}
+          <li>
+            <a href="{% url 'clientes:cliente_detail' cm.cliente.pk %}" class="quien">
+              {{ cm.cliente.nombre }}
+            </a>
+            <span class="texto-tenue">{{ cm.membresia.nombre }}</span>
+            <span class="pill {% if cm.dias <= 1 %}pill-alerta{% else %}pill-aviso{% endif %}">
+              {% if cm.dias <= 0 %}hoy
+              {% elif cm.dias == 1 %}manana
+              {% else %}{{ cm.dias }} dias{% endif %}
+            </span>
+            <a class="btn-enlace"
+               href="{% url 'clientes:clientemembresia_create' %}?cliente={{ cm.cliente.pk }}">
+              Renovar
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if por_vencer_total > por_vencer|length %}
+        <a href="{% url 'clientes:cliente_list' %}?estado=por_vencer" class="ver-mas">
+          Ver los {{ por_vencer_total }} por vencer
+        </a>
+      {% endif %}
+    {% else %}
+      <p class="nota-vacia">Ninguna vence en los proximos {{ dias_aviso }} dias.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- 2. Vencidas ---------- #}
+  <section class="o-hoja tarjeta-cobranza">
+    <div class="hoja-cabecera">
+      <h2>Vencidas</h2>
+      <span class="pill {% if vencidos_total %}pill-alerta{% else %}pill-gris{% endif %}">
+        {{ vencidos_total }}
+      </span>
+    </div>
+    {% if vencidos %}
+      <ul class="fila-lista">
+        {% for c in vencidos %}
+          <li>
+            <a href="{% url 'clientes:cliente_detail' c.pk %}" class="quien">
+              {{ c.nombre }}
+            </a>
+            <span class="texto-tenue">{{ c.telefono|default:'sin telefono' }}</span>
+            <span class="pill pill-alerta">
+              {% if c.dias_vencida == 1 %}ayer
+              {% else %}hace {{ c.dias_vencida }} dias{% endif %}
+            </span>
+            {% if c.telefono %}
+              <span class="acciones-fila">
+                <a class="btn-enlace" href="tel:{{ c.telefono }}">Llamar</a>
+                <a class="btn-enlace" href="https://wa.me/52{{ c.telefono|cut:' '|cut:'-'|slice:'-10:' }}" target="_blank" rel="noopener">WhatsApp</a>
+              </span>
+            {% else %}
+              <a class="btn-enlace"
+                 href="{% url 'clientes:clientemembresia_create' %}?cliente={{ c.pk }}">
+                Renovar
+              </a>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% if vencidos_total > vencidos|length %}
+        <a href="{% url 'clientes:cliente_list' %}?estado=vencida" class="ver-mas">
+          Ver las {{ vencidos_total }} vencidas
+        </a>
+      {% endif %}
+    {% else %}
+      <p class="nota-vacia">Nadie con la membresia vencida. Buen trabajo.</p>
+    {% endif %}
+  </section>
+
+</div>
+
+{% include 'core/_tablero_mes.html' %}
 {% endblock %}

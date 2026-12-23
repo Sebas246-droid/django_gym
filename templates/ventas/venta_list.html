@@ -14,17 +14,17 @@
 {% block acciones %}
   {% comment %}
   El Excel puede ser de varios dias: la semana o el mes en un solo archivo.
-  Abre propuesto con el dia que se esta viendo.
+  El rango vive plegado en el boton; abre propuesto con el dia que se ve.
   {% endcomment %}
-  <form method="get" action="{% url 'ventas:corte_excel' %}" class="o-filtros descarga-corte rango-fechas">
-    <input type="hidden" name="sucursal" value="{{ param_sucursal }}">
-    <input type="date" name="desde" value="{{ dia|date:'Y-m-d' }}"
-           max="{{ hoy|date:'Y-m-d' }}" aria-label="Desde">
-    <span class="texto-tenue">al</span>
-    <input type="date" name="hasta" value="{{ dia|date:'Y-m-d' }}"
-           max="{{ hoy|date:'Y-m-d' }}" aria-label="Hasta">
-    <button type="submit" class="btn">Descargar Excel</button>
-  </form>
+  <details class="menu-excel" data-menu-excel>
+    <summary class="btn">Descargar Excel</summary>
+    <form method="get" action="{% url 'ventas:corte_excel' %}" class="menu-excel-panel">
+      <input type="hidden" name="sucursal" value="{{ param_sucursal }}">
+      <label>Desde <input type="date" name="desde" value="{{ dia|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}"></label>
+      <label>Hasta <input type="date" name="hasta" value="{{ dia|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}"></label>
+      <button type="submit" class="btn btn-primario">Descargar</button>
+    </form>
+  </details>
   <a href="{% url 'ventas:salida_create' %}?volver={{ request.get_full_path|urlencode }}"
      class="btn">Registrar salida</a>
   <a href="{% url 'ventas:pos' %}" class="btn btn-primario">Cobrar</a>
@@ -107,91 +107,156 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
   </div>
 </section>
 
-{% if salidas %}
+{% comment %}
+Los cobros van primero: es lo que se revisa renglon por renglon. Los filtros
+y la busqueda corren en la pagina, sin recargar.
+{% endcomment %}
+<section class="cobros-lista" data-cobros>
+  <div class="cobros-barra">
+    <div class="chips-tipo" role="group" aria-label="Tipo de cobro">
+      <button type="button" class="activa" data-tipo="">Todos <span>{{ cobros|length }}</span></button>
+      <button type="button" data-tipo="Membresia">Membresias <span></span></button>
+      <button type="button" data-tipo="Caja">Caja <span></span></button>
+      <button type="button" data-tipo="Abono">Abonos <span></span></button>
+    </div>
+    {% if cobros %}
+      <input type="search" class="cobros-buscar" placeholder="Buscar cliente, ticket o usuario" aria-label="Buscar cobro" data-buscar-cobro>
+    {% endif %}
+  </div>
   <div class="o-tabla-caja">
-    <table class="o-lista tarjetas">
+    <table class="o-lista tarjetas tabla-densa">
       <thead>
         <tr>
-          <th>Salidas</th><th>Tipo</th><th>Registro</th><th>Pago</th>
-          <th class="num">Monto</th>
+          <th>Hora</th><th>Que</th><th>Cliente</th><th>Usuario</th>
+          <th>Pago</th><th class="num">Importe</th><th class="acciones"></th>
         </tr>
       </thead>
       <tbody>
-        {% for s in salidas %}
-          <tr>
+        {% for c in cobros %}
+          <tr data-tipo="{{ c.tipo }}">
+            <td class="texto-tenue hora t-meta">{{ c.fecha|date:'H:i' }}</td>
             <td class="t-titulo">
-              <span class="texto-tenue hora">{{ s.fecha|date:'H:i' }}</span>
-              {{ s.concepto }}
+              <span class="pill pill-mini {% if c.tipo == 'Caja' %}pill-gris{% elif c.tipo == 'Abono' %}pill-aviso{% else %}pill-ok{% endif %}">{{ c.tipo }}</span>
+              {{ c.concepto }}
             </td>
-            <td class="t-meta"><span class="pill pill-mini pill-gris">{{ s.get_categoria_display }}</span></td>
-            <td class="texto-tenue t-meta">{{ s.usuario|default:'-' }}</td>
-            <td class="texto-tenue t-meta">{{ s.get_metodo_pago_display }}</td>
-            <td class="num t-monto"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
+            <td class="t-linea">{{ c.cliente|default:'Mostrador' }}</td>
+            <td class="texto-tenue t-meta">{{ c.usuario|default:'-' }}</td>
+            <td class="texto-tenue t-meta">{{ c.metodo }}</td>
+            <td class="num t-monto"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
+            <td class="acciones t-acc">
+              {% if c.corregir %}
+                <a href="{{ c.corregir }}?volver={{ request.get_full_path|urlencode }}"
+                   class="btn-enlace">Corregir</a>
+              {% endif %}
+              <a href="{{ c.enlace }}" class="btn-enlace">{{ c.enlace_texto }}</a>
+            </td>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% endif %}
-
-{% if por_usuario %}
-  {% comment %}Lo que cada quien cobro: es lo que entrega al cerrar su turno.{% endcomment %}
-  <div class="o-tabla-caja">
-    <table class="o-lista">
-      <thead>
-        <tr><th>Usuario</th><th class="num">Cobros</th><th class="num">Total</th></tr>
-      </thead>
-      <tbody>
-        {% for quien, suma, cuantos in por_usuario %}
-          <tr>
-            <td><strong>{{ quien }}</strong></td>
-            <td class="num">{{ cuantos }}</td>
-            <td class="num"><strong>{{ suma|floatformat:"2g" }}</strong></td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% endif %}
-
-<div class="o-tabla-caja">
-  <table class="o-lista tarjetas">
-    <thead>
-      <tr>
-        <th>Hora</th><th>Que</th><th>Cliente</th><th>Usuario</th>
-        <th>Pago</th><th class="num">Importe</th><th class="acciones"></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for c in cobros %}
-        <tr>
-          <td class="texto-tenue hora t-meta">{{ c.fecha|date:'H:i' }}</td>
-          <td class="t-titulo">
-            <span class="pill {% if c.tipo == 'Caja' %}pill-gris{% elif c.tipo == 'Abono' %}pill-aviso{% else %}pill-ok{% endif %}">{{ c.tipo }}</span>
-            {{ c.concepto }}
-          </td>
-          <td class="t-linea">{{ c.cliente|default:'Mostrador' }}</td>
-          <td class="texto-tenue t-meta">{{ c.usuario|default:'-' }}</td>
-          <td class="texto-tenue t-meta">{{ c.metodo }}</td>
-          <td class="num t-monto"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
-          <td class="acciones t-acc">
-            {% if c.corregir %}
-              <a href="{{ c.corregir }}?volver={{ request.get_full_path|urlencode }}"
-                 class="btn-enlace">Corregir</a>
+        {% empty %}
+          <tr><td colspan="7" class="vacio">
+            {% if es_hoy %}
+              Todavia no se cobra nada hoy.
+            {% else %}
+              Ese dia no se cobro nada.
             {% endif %}
-            <a href="{{ c.enlace }}" class="btn-enlace">{{ c.enlace_texto }}</a>
-          </td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="7" class="vacio">
-          {% if es_hoy %}
-            Todavia no se cobra nada hoy.
-          {% else %}
-            Ese dia no se cobro nada.
-          {% endif %}
-        </td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+          </td></tr>
+        {% endfor %}
+        {% if cobros %}
+          <tr class="sin-coincidencias" hidden><td colspan="7" class="vacio">Ningun cobro coincide.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% comment %}
+Lo que salio del cajon y lo que entrega cada quien, lado a lado. Con un solo
+usuario su total es el mismo cobrado de arriba, asi que no se repite.
+{% endcomment %}
+{% if salidas or por_usuario|length > 1 %}
+<div class="cobros-abajo {% if salidas and por_usuario|length > 1 %}dos{% endif %}">
+  {% if salidas %}
+    <section>
+      <h2 class="rotulo-seccion">
+        Salidas del dia
+        <span class="texto-alerta">&minus;{{ total_salidas|floatformat:"2g" }}</span>
+      </h2>
+      <div class="o-tabla-caja">
+        <table class="o-lista tarjetas tabla-densa">
+          <tbody>
+            {% for s in salidas %}
+              <tr>
+                <td class="t-titulo">
+                  <span class="texto-tenue hora">{{ s.fecha|date:'H:i' }}</span>
+                  {{ s.concepto }}
+                  <span class="texto-tenue salida-meta">{{ s.get_categoria_display }} &middot; {{ s.get_metodo_pago_display }}{% if s.usuario %} &middot; {{ s.usuario }}{% endif %}</span>
+                </td>
+                <td class="num t-monto"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+  {% if por_usuario|length > 1 %}
+    <section>
+      <h2 class="rotulo-seccion">Por usuario</h2>
+      <div class="o-tabla-caja">
+        <table class="o-lista tabla-densa">
+          <tbody>
+            {% for quien, suma, cuantos in por_usuario %}
+              <tr>
+                <td><strong>{{ quien }}</strong></td>
+                <td class="num texto-tenue">{{ cuantos }} cobro{{ cuantos|pluralize }}</td>
+                <td class="num"><strong>{{ suma|floatformat:"2g" }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
 </div>
+{% endif %}
+
+<script>
+(function () {
+  var caja = document.querySelector('[data-cobros]');
+  if (!caja) return;
+  var filas = [].slice.call(caja.querySelectorAll('tbody tr[data-tipo]'));
+  var chips = [].slice.call(caja.querySelectorAll('[data-tipo]')).filter(function (b) { return b.tagName === 'BUTTON'; });
+  var buscar = caja.querySelector('[data-buscar-cobro]');
+  var nada = caja.querySelector('.sin-coincidencias');
+  var tipo = '';
+  chips.forEach(function (b) {
+    if (!b.dataset.tipo) return;
+    var n = filas.filter(function (f) { return f.dataset.tipo === b.dataset.tipo; }).length;
+    b.querySelector('span').textContent = n;
+    if (!n) b.hidden = true;
+  });
+  function aplicar() {
+    var q = (buscar && buscar.value || '').trim().toLowerCase();
+    var vistas = 0;
+    filas.forEach(function (f) {
+      var ok = (!tipo || f.dataset.tipo === tipo) && (!q || f.textContent.toLowerCase().indexOf(q) !== -1);
+      f.hidden = !ok;
+      if (ok) vistas++;
+    });
+    if (nada) nada.hidden = vistas > 0;
+  }
+  chips.forEach(function (b) {
+    b.addEventListener('click', function () {
+      chips.forEach(function (x) { x.classList.toggle('activa', x === b); });
+      tipo = b.dataset.tipo;
+      aplicar();
+    });
+  });
+  if (buscar) buscar.addEventListener('input', aplicar);
+  // El panel del Excel se cierra al tocar fuera.
+  var menu = document.querySelector('[data-menu-excel]');
+  document.addEventListener('click', function (e) {
+    if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+})();
+</script>
 {% endblock %}

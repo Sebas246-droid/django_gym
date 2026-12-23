@@ -5,44 +5,81 @@
   equipo. Las cifras salen de core.reportes, las mismas del reporte en Excel.
 {% endcomment %}
 
-<section class="cs-bloque cs-flujo">
-<div class="cs-bloque-cabecera">
-  <h2 class="cs-h2">{% if es_admin %}Flujo de caja{% else %}Asistencia{% endif %} &middot; {{ mes_inicio|date:'F Y' }}</h2>
-  <div class="cs-acciones">
-    <div class="cs-periodo">
-      <a href="?mes={{ mes_anterior|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}" aria-label="Mes anterior">&larr;</a>
-      <span class="cs-mono">{{ mes_inicio|date:'M'|upper }} 1&ndash;{{ mes_hasta|date:'j' }}, {{ mes_inicio|date:'Y' }}</span>
-      {% if mes_siguiente %}
-        <a href="?mes={{ mes_siguiente|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}" aria-label="Mes siguiente">&rarr;</a>
-      {% else %}
-        <span class="inerte" aria-hidden="true">&rarr;</span>
-      {% endif %}
-    </div>
-    {% if es_admin %}
-      <button type="button" class="cs-btn" data-abrir-reporte>Descargar Excel</button>
+<div class="mes-cabecera">
+  <h2 class="rotulo-seccion">
+    {{ mes_inicio|date:'F Y'|capfirst }}
+    <span class="texto-tenue">
+      &middot; {% if mes_en_curso %}del 1 al {{ mes_hasta|date:'j' }}{% else %}mes completo{% endif %}
+    </span>
+  </h2>
+  <div class="mes-nav">
+    <a href="?mes={{ mes_anterior|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}"
+       class="btn btn-mini" title="Mes anterior">&larr;</a>
+    {% if mes_siguiente %}
+      <a href="?mes={{ mes_siguiente|date:'Y-m' }}{% if sucursal_vista %}&sucursal={{ sucursal_vista.pk }}{% endif %}"
+         class="btn btn-mini" title="Mes siguiente">&rarr;</a>
+      <a href="?{% if sucursal_vista %}sucursal={{ sucursal_vista.pk }}{% endif %}" class="btn btn-mini">Este mes</a>
+    {% else %}
+      <span class="btn btn-mini inerte" aria-hidden="true">&rarr;</span>
     {% endif %}
   </div>
 </div>
 
-{# ---------- Resumen del mes en una franja ---------- #}
-<div class="cs-franja">
+{# ---------- KPIs del mes ---------- #}
+<div class="o-tarjetas tarjetas-mes {% if es_admin %}con-dinero{% endif %}">
   {% if es_admin %}
-    <div><i class="punto punto-ingresos"></i><span>Ingresos</span><b>${{ mes.total_ingresos|floatformat:0|intcomma }}</b>
-      <small>{% include 'core/_variacion.html' with v=var_ingresos sube_bien=True %}</small></div>
-    <div><i class="punto punto-salidas"></i><span>Salidas</span><b>${{ mes.total_salidas|floatformat:0|intcomma }}</b>
-      <small>{% include 'core/_variacion.html' with v=var_salidas sube_bien=False %}</small></div>
-    <div><span>Utilidad</span><b class="{% if mes_utilidad < 0 %}cs-mal{% else %}cs-bien{% endif %}">{% if mes_utilidad < 0 %}&minus;{% endif %}${{ mes_utilidad|stringformat:'s'|cut:'-'|floatformat:0|intcomma }}</b></div>
+    <div class="o-kpi">
+      <div class="etiqueta"><i class="punto punto-ingresos"></i>Ingresos</div>
+      <div class="valor">${{ mes.total_ingresos|floatformat:0|intcomma }}</div>
+      <div class="pie">
+        {% include 'core/_variacion.html' with v=var_ingresos sube_bien=True %}
+      </div>
+    </div>
+    <div class="o-kpi">
+      <div class="etiqueta"><i class="punto punto-salidas"></i>Salidas</div>
+      <div class="valor">${{ mes.total_salidas|floatformat:0|intcomma }}</div>
+      <div class="pie">
+        {% include 'core/_variacion.html' with v=var_salidas sube_bien=False %}
+      </div>
+    </div>
+    <div class="o-kpi">
+      <div class="etiqueta">Utilidad</div>
+      <div class="valor {% if mes_utilidad < 0 %}valor-negativo{% endif %}">
+        {% if mes_utilidad < 0 %}&minus;{% endif %}${{ mes_utilidad|stringformat:'s'|cut:'-'|floatformat:0|intcomma }}
+      </div>
+      <div class="pie">ingresos menos salidas</div>
+    </div>
   {% endif %}
-  <div><span>Entradas</span><b>{{ mes.total_entradas|intcomma }}</b><small>({{ mes.socios_distintos }} socio{{ mes.socios_distintos|pluralize }})</small></div>
-  <div><span>Socios nuevos</span><b>{{ mes.socios_nuevos }}</b><small>({{ mes.membresias_vendidas }} membresia{{ mes.membresias_vendidas|pluralize }})</small></div>
+  <div class="o-kpi">
+    <div class="etiqueta"><i class="punto punto-entradas"></i>Entradas</div>
+    <div class="valor">{{ mes.total_entradas|intcomma }}</div>
+    <div class="pie">
+      {% include 'core/_variacion.html' with v=var_entradas sube_bien=True %}
+      &middot; {{ mes.socios_distintos }} socio{{ mes.socios_distintos|pluralize }}
+    </div>
+  </div>
+  <div class="o-kpi">
+    <div class="etiqueta">Socios nuevos</div>
+    <div class="valor">{{ mes.socios_nuevos }}</div>
+    <div class="pie">
+      {{ mes.membresias_vendidas }} membresia{{ mes.membresias_vendidas|pluralize }} vendida{{ mes.membresias_vendidas|pluralize }}
+    </div>
+  </div>
+  {% if not es_admin %}
+    <div class="o-kpi">
+      <div class="etiqueta">Promedio por dia</div>
+      <div class="valor">{{ promedio_entradas }}</div>
+      <div class="pie">entradas al dia</div>
+    </div>
+  {% endif %}
 </div>
 
 {% if es_admin %}
 {# ---------- Ingresos y salidas por dia ---------- #}
-<div class="cs-grafica panel-grafica">
-  <div class="cs-grafica-cabecera">
-    <span class="cs-etiqueta">Ingresos y salidas por dia</span>
-    <div class="leyenda cs-mono">
+<section class="o-hoja panel-grafica">
+  <div class="hoja-cabecera">
+    <h2>Ingresos y salidas por dia</h2>
+    <div class="leyenda">
       <span><i class="punto punto-ingresos"></i>Ingresos</span>
       <span><i class="punto punto-salidas"></i>Salidas</span>
     </div>
@@ -90,16 +127,13 @@
       </tbody>
     </table>
   </details>
-</div>
-{% endif %}
 </section>
 
-{% if es_admin %}
 {# ---------- De donde viene y a donde se va ---------- #}
-<div class="cs-dos">
-  <section class="cs-celda">
-    <div class="cs-celda-cabecera">
-      <h2 class="cs-h3">De donde vienen los ingresos</h2>
+<div class="rejilla-mitades">
+  <section class="o-hoja">
+    <div class="hoja-cabecera">
+      <h2>De donde vienen los ingresos</h2>
       <a href="{% url 'ventas:venta_list' %}" class="ver-mas">Cobros del dia</a>
     </div>
     {% if mes_por_tipo %}
@@ -127,9 +161,9 @@
     {% endif %}
   </section>
 
-  <section class="cs-celda">
-    <div class="cs-celda-cabecera">
-      <h2 class="cs-h3">En que se gasto</h2>
+  <section class="o-hoja">
+    <div class="hoja-cabecera">
+      <h2>En que se gasto</h2>
       <a href="{% url 'ventas:salida_list' %}?desde={{ mes_inicio|date:'Y-m-d' }}&hasta={{ mes_hasta|date:'Y-m-d' }}" class="ver-mas">Ver salidas</a>
     </div>
     {% if mes_salidas_cat %}
@@ -151,10 +185,10 @@
 {% endif %}
 
 {# ---------- Asistencia ---------- #}
-<div class="cs-dos cs-dos-asimetrico">
-  <section class="cs-celda panel-grafica">
-    <div class="cs-celda-cabecera">
-      <h2 class="cs-h3">Entradas por dia</h2>
+<div class="rejilla-asistencia">
+  <section class="o-hoja panel-grafica">
+    <div class="hoja-cabecera">
+      <h2>Entradas por dia</h2>
       <a href="{% url 'clientes:asistencia_list' %}" class="ver-mas">Ver historial</a>
     </div>
     <div class="grafica-dias una-serie">
@@ -181,11 +215,11 @@
     <p class="nota-grafica">Promedio: <b>{{ promedio_entradas }}</b> entradas al dia.</p>
   </section>
 
-  <section class="cs-celda panel-grafica">
-    <div class="cs-celda-cabecera">
-      <h2 class="cs-h3">Horas pico</h2>
+  <section class="o-hoja panel-grafica">
+    <div class="hoja-cabecera">
+      <h2>Horas pico</h2>
       {% if hora_pico is not None %}
-        <span class="cs-marca">Pico {{ hora_pico }}:00</span>
+        <span class="pill pill-gris">Mas concurrida: {{ hora_pico }}:00</span>
       {% endif %}
     </div>
     {% if hora_pico is not None %}
@@ -206,9 +240,9 @@
 </div>
 
 {# ---------- Lo mas vendido ---------- #}
-<section class="cs-celda cs-celda-sola">
-  <div class="cs-celda-cabecera">
-    <h2 class="cs-h3">Lo mas vendido del mes</h2>
+<section class="o-hoja">
+  <div class="hoja-cabecera">
+    <h2>Lo mas vendido del mes</h2>
     <a href="{% url 'ventas:pos' %}" class="ver-mas">Abrir punto de venta</a>
   </div>
   {% if top_productos %}

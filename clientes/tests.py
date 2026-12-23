@@ -19,6 +19,23 @@ from django.utils import timezone
 from PIL import Image
 
 from clientes import credencial, lectores, reglamento
+
+
+def al_mediodia(prueba):
+    """
+    Corre la prueba con el reloj fijo a las 12:00 de hoy. Las de entrada y
+    salida mueven la primera checada unos minutos atras; pasada la medianoche
+    eso caia en ayer y la segunda checada contaba como entrada nueva.
+    """
+    def envuelta(self, *args, **kwargs):
+        mediodia = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+        # El default del modelo guardo la funcion original: tambien se fija.
+        campo = Asistencia._meta.get_field('fecha_hora')
+        with mock.patch('django.utils.timezone.now', return_value=mediodia), \
+                mock.patch.dict(campo.__dict__, {'_get_default': lambda: timezone.now()}):
+            return prueba(self, *args, **kwargs)
+    envuelta.__name__ = prueba.__name__
+    return envuelta
 from clientes.models import (
     Abono,
     Asistencia,
@@ -1661,12 +1678,13 @@ class StaffTest(BaseGymTest):
         self.client.post(reverse('clientes:checkin'), {'numero_usuario': numero})
         return self.client.get(reverse('clientes:checkin')).context['resultado']
 
+    @al_mediodia
     def test_entra_sin_membresia_y_la_segunda_checada_es_salida(self):
         primera = self.checar(self.empleado.numero_usuario)
         self.assertEqual(primera['estado'], 'ok')
         self.assertEqual(primera['titulo'], 'Bienvenido')
         # Se va horas despues, no al segundo.
-        self.empleado.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=3))
+        self.empleado.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=30))
         segunda = self.checar(self.empleado.numero_usuario)
         self.assertEqual(segunda['titulo'], 'Hasta luego')
         tipos = list(
@@ -2100,6 +2118,7 @@ class AccesoRepetidoTest(BaseGymTest):
         self.assertEqual(tercera['estado'], primera['estado'])
         self.assertEqual(tercera['asistencia_id'], primera['asistencia_id'])
 
+    @al_mediodia
     def test_si_vuelve_mas_tarde_si_cuenta(self):
         self.checar()
         self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=10))
@@ -2146,10 +2165,11 @@ class ChecadaAlternaTest(BaseGymTest):
             self.socio.asistencias.order_by('fecha_hora').values_list('tipo', flat=True)
         )
 
+    @al_mediodia
     def test_entra_y_luego_sale(self):
         primera = self.checar().context['resultado']
         self.assertEqual(primera['titulo'], 'Adelante')
-        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=20))
         respuesta = self.checar()
         self.assertEqual(respuesta.context['resultado']['titulo'], 'Hasta luego')
         # De salida no se le ofrece elegir entrenamiento.
@@ -2161,37 +2181,41 @@ class ChecadaAlternaTest(BaseGymTest):
         self.checar()
         self.assertEqual(self.tipos(), [Asistencia.ENTRADA])
 
+    @al_mediodia
     def test_si_vuelve_despues_de_salir_es_otra_entrada(self):
         self.checar()
-        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=3))
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=30))
         self.checar()
         self.socio.asistencias.filter(tipo=Asistencia.SALIDA).update(
-            fecha_hora=timezone.now() - timedelta(hours=1)
+            fecha_hora=timezone.now() - timedelta(minutes=15)
         )
         self.checar()
         self.assertEqual(
             self.tipos(), [Asistencia.ENTRADA, Asistencia.SALIDA, Asistencia.ENTRADA]
         )
 
+    @al_mediodia
     def test_la_salida_no_pide_membresia_vigente(self):
         self.checar()
-        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=20))
         self.socio.membresias.update(estado=ClienteMembresia.CANCELADA)
         resultado = self.checar().context['resultado']
         self.assertEqual(resultado['titulo'], 'Hasta luego')
 
+    @al_mediodia
     def test_apagada_todas_son_entradas(self):
         self.gym.checada_alterna = False
         self.gym.save()
         self.checar()
-        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=20))
         self.checar()
         self.assertEqual(self.tipos(), [Asistencia.ENTRADA, Asistencia.ENTRADA])
 
+    @al_mediodia
     def test_desde_la_ficha_se_respeta_la_entrada(self):
         url = reverse('clientes:asistencia_registrar', args=[self.socio.pk])
         self.client.post(url, {'tipo': Asistencia.ENTRADA})
-        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(hours=2))
+        self.socio.asistencias.update(fecha_hora=timezone.now() - timedelta(minutes=20))
         self.client.post(url, {'tipo': Asistencia.ENTRADA})
         self.assertEqual(self.tipos(), [Asistencia.ENTRADA, Asistencia.ENTRADA])
 
