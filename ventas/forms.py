@@ -15,6 +15,10 @@ class SalidaForm(GymModelForm):
         self.fields['monto'].widget.attrs.update({'inputmode': 'decimal', 'placeholder': '0'})
         self.fields['concepto'].widget.attrs['placeholder'] = 'Ej. Recibo de luz de diciembre'
         self.fields['comprobante'].label = 'Comprobante (opcional)'
+        # Se pregunta por el origen del dinero, que es lo que se cuadra:
+        # el efectivo contra el cajon y lo demas contra el estado del banco.
+        self.fields['metodo_pago'].label = 'De donde salio el dinero'
+        self.fields['metodo_pago'].choices = Salida.ORIGENES
 
     def clean_monto(self):
         monto = self.cleaned_data['monto']

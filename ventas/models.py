@@ -315,6 +315,22 @@ class Salida(GymModel):
     def cancelada(self):
         return self.cancelada_en is not None
 
+    #: De donde sale el dinero: el efectivo sale del cajon; tarjeta y
+    #: transferencia, de la cuenta del banco. Es lo que se cuadra en el corte.
+    ORIGENES = [
+        ('efectivo', 'Caja (efectivo)'),
+        ('transferencia', 'Banco (transferencia)'),
+        ('tarjeta', 'Banco (tarjeta)'),
+    ]
+
+    @property
+    def de_caja(self):
+        return self.metodo_pago == 'efectivo'
+
+    @property
+    def origen(self):
+        return dict(self.ORIGENES).get(self.metodo_pago, self.get_metodo_pago_display())
+
     @classmethod
     def del_periodo(cls, gym, desde, hasta=None, sucursal=None):
         """Las salidas vigentes entre dos dias, de una sede o de todas."""

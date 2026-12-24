@@ -224,7 +224,7 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
 
     def _salidas(self, hoja, p):
         self._encabezado(hoja, 1, [
-            'Fecha', 'Hora', 'Tipo de gasto', 'Concepto', 'Forma de pago',
+            'Fecha', 'Hora', 'Tipo de gasto', 'Concepto', 'Origen',
             'Registro', 'Sucursal', 'Nota', 'Monto',
         ])
         fila = 2
@@ -232,7 +232,7 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
             momento = local(s.fecha)
             valores = [
                 momento.date(), momento.strftime('%H:%M'), s.get_categoria_display(),
-                s.concepto, s.get_metodo_pago_display(), str(s.usuario or ''),
+                s.concepto, s.origen, str(s.usuario or ''),
                 s.sucursal.nombre if s.sucursal else '', s.nota, float(s.monto),
             ]
             for col, valor in enumerate(valores, start=1):

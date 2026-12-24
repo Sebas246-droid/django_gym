@@ -745,6 +745,20 @@ class SalidasTest(PuntoDeVentaTest):
             self.client.get(reverse('ventas:venta_list')).context['salidas_efectivo'], 0
         )
 
+    def test_lo_pagado_desde_el_banco_se_cuadra_aparte_de_la_caja(self):
+        self.registrar(monto='150', metodo='efectivo')
+        self.registrar(monto='400', metodo='transferencia')
+        corte = self.client.get(reverse('ventas:venta_list'))
+        ctx = corte.context
+        self.assertEqual(ctx['salidas_efectivo'], 150)
+        self.assertEqual(ctx['salidas_banco'], 400)
+        self.assertEqual(ctx['neto_banco'], ctx['entro_banco'] - 400)
+        self.assertContains(corte, 'Neto en banco')
+        self.assertContains(corte, 'Banco (transferencia)')
+        formulario = self.client.get(reverse('ventas:salida_create'))
+        self.assertContains(formulario, 'De donde salio el dinero')
+        self.assertContains(formulario, 'Caja (efectivo)')
+
     def test_una_cancelada_ya_no_se_edita(self):
         from ventas.models import Salida
 

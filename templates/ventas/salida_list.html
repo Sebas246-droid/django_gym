@@ -43,8 +43,12 @@
       <span class="etiqueta">{{ desde|date:'d/m' }} al {{ hasta|date:'d/m/Y' }}</span>
     </div>
     <div class="corte-metodo">
-      <span class="etiqueta">En efectivo</span>
+      <span class="etiqueta">De caja (efectivo)</span>
       <strong>{{ en_efectivo|floatformat:0|intcomma }}</strong>
+    </div>
+    <div class="corte-metodo">
+      <span class="etiqueta">Del banco</span>
+      <strong>{{ del_banco|floatformat:0|intcomma }}</strong>
     </div>
   </div>
 </section>
@@ -73,7 +77,7 @@
     <thead>
       <tr>
         <th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Registro</th>
-        <th>Pago</th><th class="num">Monto</th><th class="acciones"></th>
+        <th>Origen</th><th class="num">Monto</th><th class="acciones"></th>
       </tr>
     </thead>
     <tbody>
@@ -86,7 +90,7 @@
             {% if s.nota %}<br><small class="texto-tenue">{{ s.nota }}</small>{% endif %}
           </td>
           <td class="texto-tenue t-meta">{{ s.usuario|default:'-' }}</td>
-          <td class="texto-tenue t-meta">{{ s.get_metodo_pago_display }}</td>
+          <td class="texto-tenue t-meta">{{ s.origen }}</td>
           <td class="num t-monto"><strong>{{ s.monto|floatformat:"2g" }}</strong></td>
           <td class="acciones t-acc" style="text-decoration:none">
             {% if s.comprobante %}

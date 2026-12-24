@@ -88,12 +88,15 @@ class CorteExcelView(VentaListView):
         # --- Resumen por metodo, con el arqueo del efectivo -----------------
         fila = self._encabezado(hoja, fila, ['Forma de pago', 'Sistema'])
         efectivo_fila = None
+        filas_banco = []
         primera = fila
         for etiqueta, importe in ctx['metodos']:
             hoja.cell(fila, 1, etiqueta)
             self._dinero(hoja.cell(fila, 2, float(importe)))
             if etiqueta == 'Efectivo':
                 efectivo_fila = fila
+            else:
+                filas_banco.append(fila)
             fila += 1
         hoja.cell(fila, 1, 'Total cobrado').font = NEGRITA
         total = hoja.cell(fila, 2, f'=SUM(B{primera}:B{fila - 1})')
@@ -105,7 +108,7 @@ class CorteExcelView(VentaListView):
         fila += 2
 
         # --- Arqueo: efectivo cobrado menos salidas en efectivo --------------
-        hoja.cell(fila, 1, 'Salidas en efectivo')
+        hoja.cell(fila, 1, 'Salidas de caja (efectivo)')
         salidas_fila = fila
         self._dinero(hoja.cell(fila, 2, -float(ctx['salidas_efectivo'])))
         fila += 1
@@ -129,6 +132,21 @@ class CorteExcelView(VentaListView):
         diferencia.font = NEGRITA
         fila += 2
 
+        # --- Banco: tarjeta y transferencia menos lo pagado desde la cuenta ---
+        hoja.cell(fila, 1, 'Entro al banco (tarjeta + transferencia)')
+        entro_fila = fila
+        self._dinero(hoja.cell(fila, 2, '=' + '+'.join(f'B{f}' for f in filas_banco)))
+        fila += 1
+        hoja.cell(fila, 1, 'Salidas del banco')
+        salidas_banco_fila = fila
+        self._dinero(hoja.cell(fila, 2, -float(ctx['salidas_banco'])))
+        fila += 1
+        hoja.cell(fila, 1, 'Neto en banco').font = NEGRITA
+        neto = hoja.cell(fila, 2, f'=B{entro_fila}+B{salidas_banco_fila}')
+        self._dinero(neto)
+        neto.font = NEGRITA
+        fila += 2
+
         # --- Por usuario ----------------------------------------------------
         fila = self._encabezado(hoja, fila, ['Usuario', 'Cobrado', 'Cobros'])
         for quien, suma, cuantos in ctx['por_usuario']:
@@ -144,7 +162,7 @@ class CorteExcelView(VentaListView):
         # --- Salidas ---------------------------------------------------------
         if ctx['salidas']:
             fila = self._encabezado(
-                hoja, fila, ['Salidas', 'Monto', 'Tipo', 'Concepto', 'Registro', 'Pago']
+                hoja, fila, ['Salidas', 'Monto', 'Tipo', 'Concepto', 'Registro', 'Origen']
             )
             primera = fila
             for s in ctx['salidas']:
@@ -153,7 +171,7 @@ class CorteExcelView(VentaListView):
                 hoja.cell(fila, 3, s.get_categoria_display())
                 hoja.cell(fila, 4, s.concepto)
                 hoja.cell(fila, 5, str(s.usuario) if s.usuario else '-')
-                hoja.cell(fila, 6, s.get_metodo_pago_display())
+                hoja.cell(fila, 6, s.origen)
                 fila += 1
             hoja.cell(fila, 1, 'Total salidas').font = NEGRITA
             total_salidas = hoja.cell(fila, 2, f'=SUM(B{primera}:B{fila - 1})')

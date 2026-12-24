@@ -2250,3 +2250,33 @@ table.tarjetas tbody tr[hidden] { display: none; }
 #resultados-clientes { transition: opacity .15s ease; }
 #resultados-clientes.cargando { opacity: .55; }
 .salida-editar { display: block; font-size: 12.5px; margin-top: 2px; }
+
+/* Corte: un cuadre por la caja y otro por el banco. */
+.corte-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 26px;
+  border-left: 1px solid var(--borde);
+}
+.corte-grupo-titulo {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--tinta);
+}
+.corte-grupo-fila { display: flex; flex-wrap: wrap; gap: 20px; }
+.corte-grupo .corte-metodo { padding-left: 0; border-left: 0; }
+.corte-grupo .corte-clave strong { font-weight: 640; }
+@media (max-width: 620px) {
+  .corte-grupo {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--borde);
+  }
+  .corte-grupo-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+}
+@media (max-width: 620px) { .corte-total + .corte-grupo { border-top: 0; padding-top: 0; } }

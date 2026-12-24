@@ -86,27 +86,57 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
       <strong>{{ total_dia|floatformat:0|intcomma }}</strong>
       <span class="etiqueta">{{ tickets }} cobro{{ tickets|pluralize }}</span>
     </div>
-    {% for etiqueta, importe in metodos %}
-      <div class="corte-metodo">
-        <span class="etiqueta">{{ etiqueta }}</span>
-        <strong>{{ importe|floatformat:0|intcomma }}</strong>
-      </div>
-    {% endfor %}
     {% comment %}
-    Lo que debe haber en el cajon: el efectivo cobrado menos lo que se pago
-    en efectivo. Es la cifra contra la que se cuenta al cerrar.
+    Dos cuadres, uno por cada lugar donde esta el dinero. Caja: el efectivo
+    cobrado menos lo que se pago en efectivo, contra lo que se cuenta en el
+    cajon. Banco: tarjeta y transferencia menos lo que se pago desde la
+    cuenta, contra el estado del banco.
     {% endcomment %}
-    <div class="corte-metodo">
-      <span class="etiqueta">Salidas efectivo</span>
-      {% if salidas_efectivo %}
-        <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
-      {% else %}
-        <strong>0</strong>
-      {% endif %}
+    <div class="corte-grupo">
+      <span class="corte-grupo-titulo">Caja</span>
+      <div class="corte-grupo-fila">
+        <div class="corte-metodo">
+          <span class="etiqueta">Efectivo</span>
+          <strong>{{ efectivo_cobrado|floatformat:0|intcomma }}</strong>
+        </div>
+        <div class="corte-metodo">
+          <span class="etiqueta">Salidas de caja</span>
+          {% if salidas_efectivo %}
+            <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
+          {% else %}
+            <strong>0</strong>
+          {% endif %}
+        </div>
+        <div class="corte-metodo corte-clave">
+          <span class="etiqueta">Debe haber en caja</span>
+          <strong>{{ efectivo_en_caja|floatformat:0|intcomma }}</strong>
+        </div>
+      </div>
     </div>
-    <div class="corte-metodo corte-clave">
-      <span class="etiqueta">Debe haber en caja</span>
-      <strong>{{ efectivo_en_caja|floatformat:0|intcomma }}</strong>
+    <div class="corte-grupo">
+      <span class="corte-grupo-titulo">Banco</span>
+      <div class="corte-grupo-fila">
+        {% for etiqueta, importe in metodos %}
+          {% if etiqueta != 'Efectivo' %}
+            <div class="corte-metodo">
+              <span class="etiqueta">{{ etiqueta }}</span>
+              <strong>{{ importe|floatformat:0|intcomma }}</strong>
+            </div>
+          {% endif %}
+        {% endfor %}
+        <div class="corte-metodo">
+          <span class="etiqueta">Salidas del banco</span>
+          {% if salidas_banco %}
+            <strong class="texto-alerta">&minus;{{ salidas_banco|floatformat:0|intcomma }}</strong>
+          {% else %}
+            <strong>0</strong>
+          {% endif %}
+        </div>
+        <div class="corte-metodo corte-clave">
+          <span class="etiqueta">Neto en banco</span>
+          <strong>{{ neto_banco|floatformat:0|intcomma }}</strong>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -193,7 +223,7 @@ usuario su total es el mismo cobrado de arriba, asi que no se repite.
                 <td class="t-titulo">
                   <span class="texto-tenue hora">{{ s.fecha|date:'H:i' }}</span>
                   {{ s.concepto }}
-                  <span class="texto-tenue salida-meta">{{ s.get_categoria_display }} &middot; {{ s.get_metodo_pago_display }}{% if s.usuario %} &middot; {{ s.usuario }}{% endif %}</span>
+                  <span class="texto-tenue salida-meta">{{ s.get_categoria_display }} &middot; {{ s.origen }}{% if s.usuario %} &middot; {{ s.usuario }}{% endif %}</span>
                 </td>
                 <td class="num t-monto">
                   <strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong>

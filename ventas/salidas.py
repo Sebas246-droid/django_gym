@@ -85,6 +85,8 @@ class SalidaListView(GymRequiredMixin, TemplateView):
             'total': vigentes.aggregate(t=Sum('monto'))['t'] or 0,
             'en_efectivo': vigentes.filter(metodo_pago='efectivo')
             .aggregate(t=Sum('monto'))['t'] or 0,
+            'del_banco': vigentes.exclude(metodo_pago='efectivo')
+            .aggregate(t=Sum('monto'))['t'] or 0,
             'por_categoria': por_categoria,
             'desde': self.desde,
             'hasta': self.hasta,

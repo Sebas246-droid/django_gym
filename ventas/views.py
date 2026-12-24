@@ -181,14 +181,22 @@ class VentaListView(GymQuerysetMixin, ListView):
             .select_related('usuario')
             .order_by('fecha')
         )
-        salidas_efectivo = sum(s.monto for s in salidas if s.metodo_pago == 'efectivo')
+        salidas_efectivo = sum(s.monto for s in salidas if s.de_caja)
         efectivo_cobrado = por_metodo.get('Efectivo', 0)
+        # El banco se cuadra igual que la caja: lo que entro por tarjeta y
+        # transferencia, menos lo que se pago desde la cuenta.
+        salidas_banco = sum(s.monto for s in salidas if not s.de_caja)
+        entro_banco = por_metodo.get('Tarjeta', 0) + por_metodo.get('Transferencia', 0)
 
         ctx.update({
             'salidas': salidas,
             'total_salidas': sum(s.monto for s in salidas),
             'salidas_efectivo': salidas_efectivo,
             'efectivo_en_caja': efectivo_cobrado - salidas_efectivo,
+            'efectivo_cobrado': efectivo_cobrado,
+            'entro_banco': entro_banco,
+            'salidas_banco': salidas_banco,
+            'neto_banco': entro_banco - salidas_banco,
             'cobros': cobros,
             'dia': self.dia,
             'es_hoy': self.dia == hoy,
