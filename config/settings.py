@@ -2,6 +2,7 @@
 Django settings for GymPilot.
 """
 
+import mimetypes
 import os
 from pathlib import Path
 
@@ -278,3 +279,6 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
+
+# El manifiesto del kiosco (app en la pantalla de inicio) con su tipo correcto.
+mimetypes.add_type('application/manifest+json', '.webmanifest')
