@@ -105,7 +105,7 @@ class VentaListView(GymQuerysetMixin, ListView):
                 # Lo que se llevo: "Agua 1L x2, Proteina". Sin esto el ticket
                 # no decia nada hasta abrirlo.
                 'detalle': ', '.join(
-                    f'{d.concepto} x{d.cantidad}' if d.cantidad > 1 else str(d.concepto)
+                    f'{d.concepto.nombre} x{d.cantidad}' if d.cantidad > 1 else d.concepto.nombre
                     for d in v.detalles.all()
                 ),
                 'cliente': v.cliente,

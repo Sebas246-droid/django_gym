@@ -465,7 +465,7 @@ class CorteDelDiaTest(PuntoDeVentaTest):
         linea = venta.detalles.get()
         respuesta = self.ver()
         fila = next(c for c in respuesta.context['cobros'] if c['tipo'] == 'Caja')
-        self.assertIn(str(linea.producto), fila['detalle'])
+        self.assertEqual(fila['detalle'], linea.producto.nombre)
         self.assertContains(respuesta, 'cobro-detalle')
 
     def test_lo_de_ayer_no_entra_en_el_corte_de_hoy(self):
