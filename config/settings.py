@@ -2,7 +2,6 @@
 Django settings for GymPilot.
 """
 
-import mimetypes
 import os
 from pathlib import Path
 
@@ -281,4 +280,4 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
 
 # El manifiesto del kiosco (app en la pantalla de inicio) con su tipo correcto.
-mimetypes.add_type('application/manifest+json', '.webmanifest')
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
