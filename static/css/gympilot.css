@@ -2193,3 +2193,5 @@ table.o-lista .registro-fecha { white-space: nowrap; font-size: 12.5px; line-hei
 .acciones-fila { display: inline-flex; gap: 12px; white-space: nowrap; }
 .chips-tipo button[hidden],
 table.tarjetas tbody tr[hidden] { display: none; }
+.cobro-detalle { display: block; font-size: 12.5px; margin-top: 2px; line-height: 1.35; }
+@media (max-width: 620px) { .cobro-detalle { flex-basis: 100%; } }

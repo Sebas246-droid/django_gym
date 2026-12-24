@@ -192,7 +192,7 @@ class CorteExcelView(VentaListView):
             hoja.cell(fila, 1, local.strftime('%d/%m/%Y'))
             hoja.cell(fila, 2, local.strftime('%H:%M'))
             hoja.cell(fila, 3, c['tipo'])
-            hoja.cell(fila, 4, c['concepto'])
+            hoja.cell(fila, 4, f"{c['concepto']} - {c['detalle']}" if c.get('detalle') else c['concepto'])
             hoja.cell(fila, 5, str(c['cliente']) if c['cliente'] else 'Mostrador')
             hoja.cell(fila, 6, str(c['usuario']) if c['usuario'] else '-')
             hoja.cell(fila, 7, c['metodo'])

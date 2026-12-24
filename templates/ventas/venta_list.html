@@ -138,6 +138,7 @@ y la busqueda corren en la pagina, sin recargar.
             <td class="t-titulo">
               <span class="pill pill-mini {% if c.tipo == 'Caja' %}pill-gris{% elif c.tipo == 'Abono' %}pill-aviso{% else %}pill-ok{% endif %}">{{ c.tipo }}</span>
               {{ c.concepto }}
+              {% if c.detalle %}<span class="texto-tenue cobro-detalle">{{ c.detalle }}</span>{% endif %}
             </td>
             <td class="t-linea">{{ c.cliente|default:'Mostrador' }}</td>
             <td class="texto-tenue t-meta">{{ c.usuario|default:'-' }}</td>

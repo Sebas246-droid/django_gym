@@ -460,6 +460,14 @@ class CorteDelDiaTest(PuntoDeVentaTest):
         self.assertEqual(contexto['tickets'], 2)
         self.assertEqual(contexto['total_dia'], 1000)
 
+    def test_el_ticket_dice_que_se_vendio(self):
+        venta = self.cobrar()
+        linea = venta.detalles.get()
+        respuesta = self.ver()
+        fila = next(c for c in respuesta.context['cobros'] if c['tipo'] == 'Caja')
+        self.assertIn(str(linea.producto), fila['detalle'])
+        self.assertContains(respuesta, 'cobro-detalle')
+
     def test_lo_de_ayer_no_entra_en_el_corte_de_hoy(self):
         self.cobrar(dias_atras=1)
 
