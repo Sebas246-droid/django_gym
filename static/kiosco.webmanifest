@@ -1,0 +1,10 @@
+{
+  "name": "Acceso",
+  "short_name": "Acceso",
+  "start_url": "/clientes/acceso/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}

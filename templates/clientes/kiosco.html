@@ -63,6 +63,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
         rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/kiosco.css' %}">
+  {% comment %}
+  Para instalarlo como app: en Safari, Compartir > Agregar a inicio. Abierto
+  desde ese icono no lleva barra de direcciones ni pestanas.
+  {% endcomment %}
+  <link rel="manifest" href="{% static 'kiosco.webmanifest' %}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Acceso">
+  <meta name="theme-color" content="#000000">
+  {% if gym_actual.logo %}<link rel="apple-touch-icon" href="{{ gym_actual.logo.url }}">{% endif %}
   <style>
     :root {
       --acento: {{ gym_actual.color_primario }};
@@ -295,6 +306,61 @@ buscador de "no recuerdo mi numero" si hace falta.
 
 <a href="{% url 'core:dashboard' %}" class="salida">Salir del modo kiosco</a>
 
+{% if not resultado and not buscando %}
+{% comment %}
+Reposo: tras un rato sin uso la pantalla se va a negro con la hora, y el
+primer toque solo la despierta (no escribe nada). Una pagina no puede bajar
+el brillo real del iPad; el negro es lo mas cercano y evita que la pantalla
+quede encendida a todo color todo el dia. Teclas y lectores la despiertan y
+siguen escribiendo, para no perder un numero.
+{% endcomment %}
+<div class="reposo" id="reposo" aria-hidden="true">
+  <div class="reposo-hora" id="reposo-hora"></div>
+  <div class="reposo-nota">Toca la pantalla para registrar tu entrada</div>
+</div>
+<script>
+(function () {
+  var capa = document.getElementById('reposo');
+  var hora = document.getElementById('reposo-hora');
+  if (!capa) { return; }
+  var ESPERA = 90 * 1000;
+  var temporizador = null;
+  var dormido = false;
+  function pintarHora() {
+    var d = new Date();
+    var m = d.getMinutes();
+    hora.innerHTML = d.getHours() + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function dormir() {
+    pintarHora();
+    dormido = true;
+    capa.className = 'reposo activo';
+  }
+  function despertar() {
+    if (dormido) {
+      dormido = false;
+      capa.className = 'reposo';
+    }
+    clearTimeout(temporizador);
+    temporizador = setTimeout(dormir, ESPERA);
+  }
+  // El toque que despierta se queda en la capa: no presiona ninguna tecla.
+  function tocarCapa(evento) {
+    evento.preventDefault();
+    evento.stopPropagation();
+    despertar();
+  }
+  capa.addEventListener('touchstart', tocarCapa, false);
+  capa.addEventListener('mousedown', tocarCapa, false);
+  document.addEventListener('touchstart', despertar, true);
+  document.addEventListener('mousedown', despertar, true);
+  document.addEventListener('keydown', despertar, true);
+  setInterval(function () { if (dormido) { pintarHora(); } }, 20000);
+  despertar();
+})();
+</script>
+{% endif %}
+
 {% comment %}
 El teclado va en su propio <script>, antes que todo lo demas y en ES5: sin
 const, sin [...] ni forEach. Una tablet en concreto (iPad con Chrome) no
@@ -381,9 +447,11 @@ lo que pase con la camara o el reloj, el teclado sigue vivo.
   // Teclado fisico y lectores de codigo
   document.addEventListener('keydown', function (evento) {
     var tecla = evento.key;
-    if (tecla >= '0' && tecla <= '9' && tecla.length === 1) { escribir(tecla); }
-    else if (tecla === 'Backspace') { borrar(); }
-    else if (tecla === 'Enter') { enviarFormulario(); }
+    // preventDefault: el campo tiene el foco y si no, el navegador escribia
+    // la misma tecla otra vez (cada numero salia doble con lector o teclado).
+    if (tecla >= '0' && tecla <= '9' && tecla.length === 1) { evento.preventDefault(); escribir(tecla); }
+    else if (tecla === 'Backspace') { evento.preventDefault(); borrar(); }
+    else if (tecla === 'Enter') { evento.preventDefault(); enviarFormulario(); }
   }, false);
 
   pintar();

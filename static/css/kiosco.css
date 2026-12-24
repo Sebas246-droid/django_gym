@@ -663,3 +663,34 @@ a { text-decoration: none; color: inherit; }
   .escena { height: auto; min-height: 100vh; }
   body { overflow: auto; }
 }
+
+/* Reposo: negro con la hora, encima de todo. */
+.reposo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #000;
+  color: rgba(255, 255, 255, .55);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .6s ease, visibility 0s linear .6s;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.reposo.activo {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 1.2s ease;
+}
+.reposo-hora {
+  font-size: 96px;
+  font-weight: 300;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.reposo-nota { font-size: 17px; color: rgba(255, 255, 255, .35); }
