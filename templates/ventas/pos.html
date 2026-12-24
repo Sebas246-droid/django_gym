@@ -124,7 +124,7 @@
         {% csrf_token %}
 
         <label for="cliente">Cliente <span class="texto-tenue">(opcional)</span></label>
-        <select name="cliente" id="cliente">
+        <select name="cliente" id="cliente" data-buscable="Numero o nombre del socio">
           <option value="">Venta de mostrador</option>
           {% for c in clientes %}
             <option value="{{ c.pk }}">{{ c.numero_usuario }} - {{ c.nombre }}</option>
