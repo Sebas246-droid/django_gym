@@ -952,7 +952,7 @@ table.o-lista .inactiva td { opacity: .5; }
 }
 .o-form input[type=text], .o-form input[type=email], .o-form input[type=password],
 .o-form input[type=number], .o-form input[type=date], .o-form input[type=url],
-.o-form input[type=tel], .o-form select, .o-form textarea {
+.o-form input[type=tel], .o-form input[type=datetime-local], .o-form select, .o-form textarea {
   width: 100%;
   max-width: 440px;
   padding: 9px 12px;
@@ -2249,3 +2249,4 @@ table.tarjetas tbody tr[hidden] { display: none; }
 /* Mientras llega el resultado de la busqueda en vivo. */
 #resultados-clientes { transition: opacity .15s ease; }
 #resultados-clientes.cargando { opacity: .55; }
+.salida-editar { display: block; font-size: 12.5px; margin-top: 2px; }

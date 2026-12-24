@@ -95,6 +95,7 @@
             {% if s.cancelada %}
               <span class="pill pill-mini pill-alerta">Cancelada</span>
             {% elif es_admin %}
+              <a href="{% url 'ventas:salida_update' s.pk %}?volver={{ request.get_full_path|urlencode }}" class="btn-enlace">Editar</a>
               <form method="post" style="display:inline"
                     action="{% url 'ventas:salida_cancelar' s.pk %}"
                     onsubmit="return confirm('Cancelar esta salida?')">

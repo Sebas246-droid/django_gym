@@ -714,6 +714,47 @@ class SalidasTest(PuntoDeVentaTest):
         self.assertEqual(corte['salidas'], [])
         self.assertEqual(corte['salidas_efectivo'], 0)
 
+    def test_el_admin_edita_monto_y_fecha_y_el_corte_cambia(self):
+        from ventas.models import Salida
+
+        self.registrar(monto='150')
+        salida = Salida.objects.get()
+        url = reverse('ventas:salida_update', args=[salida.pk])
+        datos = {
+            'fecha': timezone.localtime(salida.fecha).strftime('%Y-%m-%dT%H:%M'),
+            'categoria': salida.categoria, 'concepto': 'Garrafon corregido',
+            'monto': '90', 'metodo_pago': 'efectivo', 'nota': '',
+        }
+        # Recepcion no edita: cambia lo que debe haber en caja.
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(url), 'Guardar cambios')
+        self.client.post(url, datos)
+        salida.refresh_from_db()
+        self.assertEqual(salida.monto, 90)
+        self.assertEqual(salida.concepto, 'Garrafon corregido')
+        self.assertEqual(
+            self.client.get(reverse('ventas:venta_list')).context['salidas_efectivo'], 90
+        )
+
+        # Movida a ayer: deja de restarse hoy.
+        ayer = timezone.localtime(salida.fecha) - timedelta(days=1)
+        self.client.post(url, {**datos, 'fecha': ayer.strftime('%Y-%m-%dT%H:%M')})
+        self.assertEqual(
+            self.client.get(reverse('ventas:venta_list')).context['salidas_efectivo'], 0
+        )
+
+    def test_una_cancelada_ya_no_se_edita(self):
+        from ventas.models import Salida
+
+        self.registrar()
+        salida = Salida.objects.get()
+        self.client.force_login(self.admin)
+        self.client.post(reverse('ventas:salida_cancelar', args=[salida.pk]))
+        url = reverse('ventas:salida_update', args=[salida.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_el_excel_trae_las_salidas_y_el_arqueo(self):
         from io import BytesIO
 

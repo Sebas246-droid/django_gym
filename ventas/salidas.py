@@ -15,10 +15,10 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.generic import CreateView, TemplateView, View
+from django.views.generic import CreateView, TemplateView, UpdateView, View
 
 from core.mixins import AdminRequiredMixin, GymFormMixin, GymRequiredMixin
-from ventas.forms import SalidaForm
+from ventas.forms import SalidaEditarForm, SalidaForm
 from ventas.models import Salida
 
 
@@ -128,6 +128,38 @@ class SalidaCreateView(GymFormMixin, CreateView):
             self.request,
             f'Salida de {self.object.monto} registrada: {self.object.concepto}.',
         )
+        return respuesta
+
+    def get_success_url(self):
+        return volver_seguro(self.request, str(self.success_url))
+
+
+class SalidaUpdateView(AdminRequiredMixin, GymFormMixin, UpdateView):
+    """
+    Corregir una salida mal capturada (monto, concepto, dia...). Solo el
+    administrador, como cancelar: cambia lo que debe haber en caja. Quien la
+    registro y la sede no cambian; una cancelada ya no se edita.
+    """
+
+    model = Salida
+    form_class = SalidaEditarForm
+    template_name = 'ventas/salida_form.html'
+    success_url = reverse_lazy('ventas:salida_list')
+    mensaje_exito = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(cancelada_en__isnull=True)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['volver'] = volver_seguro(self.request, '')
+        ctx['menu'] = 'pos'
+        ctx['editando'] = True
+        return ctx
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        messages.success(self.request, f'Salida actualizada: {self.object.concepto}.')
         return respuesta
 
     def get_success_url(self):

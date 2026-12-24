@@ -195,7 +195,12 @@ usuario su total es el mismo cobrado de arriba, asi que no se repite.
                   {{ s.concepto }}
                   <span class="texto-tenue salida-meta">{{ s.get_categoria_display }} &middot; {{ s.get_metodo_pago_display }}{% if s.usuario %} &middot; {{ s.usuario }}{% endif %}</span>
                 </td>
-                <td class="num t-monto"><strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong></td>
+                <td class="num t-monto">
+                  <strong class="texto-alerta">&minus;{{ s.monto|floatformat:"2g" }}</strong>
+                  {% if es_admin %}
+                    <a href="{% url 'ventas:salida_update' s.pk %}?volver={{ request.get_full_path|urlencode }}" class="btn-enlace salida-editar">Editar</a>
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

@@ -15,6 +15,7 @@ urlpatterns = [
     # Salidas: gastos y retiros de caja
     path('salidas/', salidas.SalidaListView.as_view(), name='salida_list'),
     path('salidas/nueva/', salidas.SalidaCreateView.as_view(), name='salida_create'),
+    path('salidas/<int:pk>/editar/', salidas.SalidaUpdateView.as_view(), name='salida_update'),
     path(
         'salidas/<int:pk>/cancelar/',
         salidas.SalidaCancelarView.as_view(),

@@ -21,3 +21,23 @@ class SalidaForm(GymModelForm):
         if monto <= 0:
             raise forms.ValidationError('Tiene que ser mayor a cero.')
         return monto
+
+
+class SalidaEditarForm(SalidaForm):
+    """
+    Corregir una salida ya registrada. Ademas de lo de siempre deja mover la
+    fecha: una salida capturada en el dia equivocado descuadra dos cortes.
+    """
+
+    class Meta(SalidaForm.Meta):
+        fields = ['fecha', *SalidaForm.Meta.fields]
+        labels = {**SalidaForm.Meta.labels, 'fecha': 'Fecha y hora'}
+        widgets = {
+            'fecha': forms.DateTimeInput(
+                attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['fecha'].input_formats = ['%Y-%m-%dT%H:%M']
