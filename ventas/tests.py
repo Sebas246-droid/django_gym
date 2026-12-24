@@ -709,6 +709,10 @@ class SalidasTest(PuntoDeVentaTest):
         self.assertTrue(salida.cancelada)
         ctx = self.client.get(reverse('ventas:salida_list')).context
         self.assertEqual(ctx['total'], 0)
+        # Tampoco se resta en el corte del dia ni en lo que debe haber en caja.
+        corte = self.client.get(reverse('ventas:venta_list')).context
+        self.assertEqual(corte['salidas'], [])
+        self.assertEqual(corte['salidas_efectivo'], 0)
 
     def test_el_excel_trae_las_salidas_y_el_arqueo(self):
         from io import BytesIO

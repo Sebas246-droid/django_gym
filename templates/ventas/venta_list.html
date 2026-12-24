@@ -98,7 +98,11 @@ Quien abre esto casi siempre cierra turno: primero el corte, luego los tickets.
     {% endcomment %}
     <div class="corte-metodo">
       <span class="etiqueta">Salidas efectivo</span>
-      <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
+      {% if salidas_efectivo %}
+        <strong class="texto-alerta">&minus;{{ salidas_efectivo|floatformat:0|intcomma }}</strong>
+      {% else %}
+        <strong>0</strong>
+      {% endif %}
     </div>
     <div class="corte-metodo corte-clave">
       <span class="etiqueta">Debe haber en caja</span>
