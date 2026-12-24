@@ -2246,3 +2246,6 @@ table.tarjetas tbody tr[hidden] { display: none; }
 .buscable-lista li.marcada { background: rgba(var(--acento-rgb), .1); }
 .buscable-lista .buscable-nada { color: var(--tinta-3); cursor: default; }
 .buscable-lista .buscable-nada:hover { background: none; }
+/* Mientras llega el resultado de la busqueda en vivo. */
+#resultados-clientes { transition: opacity .15s ease; }
+#resultados-clientes.cargando { opacity: .55; }

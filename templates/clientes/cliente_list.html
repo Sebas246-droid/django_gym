@@ -11,8 +11,9 @@
 {% endblock %}
 
 {% block acciones_derecha %}
-  <form method="get" class="o-filtros">
-    <input type="text" name="q" value="{{ q }}" placeholder="Numero, nombre, telefono o correo">
+  <form method="get" class="o-filtros" data-filtro-vivo="#resultados-clientes">
+    <input type="text" name="q" value="{{ q }}" placeholder="Numero, nombre, telefono o correo"
+           autocomplete="off" aria-label="Buscar cliente">
     <select name="estado" onchange="this.form.submit()">
       <option value="">Todos</option>
       {% for valor, etiqueta in estados %}
@@ -30,6 +31,8 @@
 {% endblock %}
 
 {% block content %}
+{% comment %}Lo que cambia al buscar en vivo (static/js/filtro-vivo.js).{% endcomment %}
+<div id="resultados-clientes">
 <div class="o-tabla-caja">
   <table class="o-lista">
     <thead>
@@ -111,7 +114,7 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="7" class="vacio">Sin clientes.</td></tr>
+        <tr><td colspan="7" class="vacio">{% if q %}Nadie coincide con "{{ q }}".{% else %}Sin clientes.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -128,4 +131,5 @@
     {% endif %}
   </div>
 {% endif %}
+</div>
 {% endblock %}
