@@ -20,6 +20,7 @@ from openpyxl.utils import get_column_letter
 from core import excel_estilo as e
 from core.mixins import AdminRequiredMixin, GymRequiredMixin
 from core.reportes import Periodo, fin_de_mes, local, mes_de
+from ventas.corte_excel import CorteExcelView
 
 MONEDA = '"$"#,##0.00'
 TITULO = Font(bold=True, size=14)
@@ -70,7 +71,10 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
         periodo = Periodo(self.gym, desde, hasta, sede)
 
         libro = Workbook()
-        self._resumen(libro.active, periodo, nombre_periodo, sede)
+        # La primera hoja es el corte, hecho por la misma funcion que el
+        # Excel de Cobros del dia: caja, banco y salidas salen identicos.
+        CorteExcelView.llenar_hoja(request, desde, hasta, sede, libro.active)
+        self._resumen(libro.create_sheet('Resumen'), periodo, nombre_periodo, sede)
         self._por_dia(libro.create_sheet('Por dia'), periodo)
         self._ingresos(libro.create_sheet('Ingresos'), periodo)
         self._salidas(libro.create_sheet('Salidas'), periodo)
@@ -124,39 +128,19 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
 
     def _resumen(self, hoja, p, nombre_periodo, sede):
         """
-        Lo primero que se ve: tarjetas con lo que debe haber en caja y en el
-        banco por lo del periodo, lo que salio y la utilidad; debajo las
-        cifras y de donde vino y a donde se fue el dinero.
+        Lo del negocio que no esta en el corte: utilidad, asistencia, socios
+        nuevos, y de donde vino y a donde se fue el dinero. Caja y banco van
+        en la hoja Corte, que es la misma del Excel de Cobros del dia.
         """
         hoja.title = 'Resumen'
-        # Pares de columnas de ~46 de ancho: las cuatro tarjetas salen iguales.
-        e.preparar(hoja, [26, 16, 14, 28, 26, 16, 14, 28])
+        e.preparar(hoja, [34, 16, 12])
         e.encabezado(
             hoja,
-            f'Reporte de ventas y asistencia  ·  {self.gym.nombre}',
+            f'Resumen del periodo  ·  {self.gym.nombre}',
             f'{nombre_periodo}   ·   {sede.nombre if sede else "Todas las sucursales"}',
             f'Generado el {timezone.localtime():%d/%m/%Y %H:%M} por {self.request.user}',
         )
-
-        metodos = dict(p.ingresos_por_metodo)
-        efectivo = metodos.get('Efectivo', 0)
-        al_banco = metodos.get('Tarjeta', 0) + metodos.get('Transferencia', 0)
-        salidas_caja = sum((s.monto for s in p.salidas if s.de_caja), 0)
-        salidas_banco = p.total_salidas - salidas_caja
-        fila = e.tarjetas(hoja, 6, [
-            ('caja', 'DEBE HABER EN CAJA', efectivo - salidas_caja,
-             f'Efectivo {e.miles(efectivo)}  −  salidas {e.miles(salidas_caja)}'),
-            ('banco', 'NETO EN BANCO', al_banco - salidas_banco,
-             f'Tarjeta y transf. {e.miles(al_banco)}  −  salidas {e.miles(salidas_banco)}'),
-            ('salidas', 'SALIDAS', p.total_salidas,
-             f'Caja {e.miles(salidas_caja)}  ·  banco {e.miles(salidas_banco)}'),
-            ('neutro', 'UTILIDAD', p.utilidad,
-             f'Ingresos {e.miles(p.total_ingresos)}  −  salidas {e.miles(p.total_salidas)}'),
-        ])
-        fila += 2
-
-        # Cifras a la izquierda; caja y banco a la derecha.
-        inicio = fila
+        fila = 6
         fila = e.titulo(hoja, fila, 'Cifras del periodo')
         cifras = [
             ('Ingresos', p.total_ingresos, MONEDA),
@@ -175,21 +159,7 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
                 hoja.cell(fila, 2).font = NEGRITA
             fila += 1
 
-        derecha = inicio
-        e.seccion(hoja, derecha, 6, 'Caja', 'caja')
-        derecha = e.cuadre(hoja, derecha + 1, 6, [
-            ('Efectivo cobrado', efectivo),
-            ('Salidas de caja (efectivo)', -salidas_caja),
-            ('Debe haber en caja', efectivo - salidas_caja),
-        ]) + 1
-        e.seccion(hoja, derecha, 6, 'Banco', 'banco')
-        e.cuadre(hoja, derecha + 1, 6, [
-            ('Tarjeta', metodos.get('Tarjeta', 0)),
-            ('Transferencia', metodos.get('Transferencia', 0)),
-            ('Salidas del banco', -salidas_banco),
-            ('Neto en banco', al_banco - salidas_banco),
-        ])
-        fila = max(fila, derecha + 6) + 1
+        fila += 1
 
         fila = self._tabla_montos(
             hoja, fila, 'Ingresos por concepto', p.ingresos_por_tipo, p.total_ingresos

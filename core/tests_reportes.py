@@ -152,8 +152,13 @@ class ReporteExcelTest(BaseReporteTest):
         respuesta, libro = self.libro(modo='mes', mes=f'{self.hoy:%Y-%m}')
         self.assertIn(f'reporte-{self.hoy:%Y-%m}.xlsx', respuesta['Content-Disposition'])
         self.assertEqual(
-            libro.sheetnames, ['Resumen', 'Por dia', 'Ingresos', 'Salidas', 'Asistencias']
+            libro.sheetnames,
+            ['Corte', 'Resumen', 'Por dia', 'Ingresos', 'Salidas', 'Asistencias'],
         )
+        # La hoja Corte es la del Excel de Cobros del dia, con caja y banco.
+        corte = [c for f in libro['Corte'].iter_rows(values_only=True) for c in f]
+        self.assertIn('DEBE HABER EN CAJA', corte)
+        self.assertIn('NETO EN BANCO', corte)
         # Etiqueta y valor van en las columnas B y C (la A es margen).
         resumen = {f[1]: f[2] for f in libro['Resumen'].iter_rows(values_only=True) if f[1]}
         self.assertEqual(resumen['Ingresos'], 600)
@@ -176,7 +181,7 @@ class ReporteExcelTest(BaseReporteTest):
         _, libro = self.libro(
             modo='rango', desde='2999-01-01', hasta=self.hoy.isoformat(),
         )
-        self.assertEqual(libro.sheetnames[0], 'Resumen')
+        self.assertEqual(libro.sheetnames[:2], ['Corte', 'Resumen'])
 
     def test_recepcion_no_lo_puede_descargar(self):
         self.client.force_login(self.recepcion)
