@@ -17,6 +17,7 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from core import excel_estilo as e
 from core.mixins import AdminRequiredMixin, GymRequiredMixin
 from core.reportes import Periodo, fin_de_mes, local, mes_de
 
@@ -24,7 +25,6 @@ MONEDA = '"$"#,##0.00'
 TITULO = Font(bold=True, size=14)
 NEGRITA = Font(bold=True)
 TENUE = Font(color='777777')
-ENCABEZADO = PatternFill('solid', fgColor='E8E6F5')
 TOTAL = PatternFill('solid', fgColor='F3F3F7')
 POSITIVO = Font(bold=True, color='1B7A3A')
 NEGATIVO = Font(bold=True, color='B42318')
@@ -92,10 +92,12 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
 
     @staticmethod
     def _encabezado(hoja, fila, titulos):
+        hoja.sheet_view.showGridLines = False
         for col, titulo in enumerate(titulos, start=1):
             celda = hoja.cell(row=fila, column=col, value=titulo)
-            celda.font = NEGRITA
-            celda.fill = ENCABEZADO
+            celda.font = Font(bold=True, color='FFFFFF')
+            celda.fill = e.relleno(e.TINTA)
+        hoja.row_dimensions[fila].height = 20
         hoja.freeze_panes = hoja.cell(row=fila + 1, column=1)
 
     @staticmethod
@@ -104,39 +106,58 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
             hoja.column_dimensions[get_column_letter(col)].width = ancho
 
     def _tabla_montos(self, hoja, fila, titulo, pares, total):
-        hoja.cell(row=fila, column=1, value=titulo).font = NEGRITA
-        fila += 1
-        for col, texto in enumerate(('Concepto', 'Monto', '% del total'), start=1):
-            celda = hoja.cell(row=fila, column=col, value=texto)
-            celda.font = NEGRITA
-            celda.fill = ENCABEZADO
-        fila += 1
+        fila = e.titulo(hoja, fila, titulo)
+        fila = e.cabecera_tabla(hoja, fila, ['Concepto', 'Monto', '% del total'])
         if not pares:
-            hoja.cell(row=fila, column=1, value='Sin movimientos').font = TENUE
+            hoja.cell(row=fila, column=2, value='Sin movimientos').font = TENUE
             return fila + 2
-        for nombre, monto in pares:
-            hoja.cell(row=fila, column=1, value=nombre)
-            hoja.cell(row=fila, column=2, value=float(monto)).number_format = MONEDA
-            parte = hoja.cell(row=fila, column=3, value=float(monto / total) if total else 0)
-            parte.number_format = '0%'
+        for n, (nombre, monto) in enumerate(pares):
+            e.renglon(
+                hoja, fila, n,
+                [nombre, float(monto), float(monto / total) if total else 0],
+                dinero=[1], formatos={2: '0%'},
+            )
             fila += 1
         return fila + 1
 
     # --- Hojas ------------------------------------------------------------
 
     def _resumen(self, hoja, p, nombre_periodo, sede):
+        """
+        Lo primero que se ve: tarjetas con lo que debe haber en caja y en el
+        banco por lo del periodo, lo que salio y la utilidad; debajo las
+        cifras y de donde vino y a donde se fue el dinero.
+        """
         hoja.title = 'Resumen'
-        hoja['A1'] = f'Reporte de ventas y asistencia - {self.gym.nombre}'
-        hoja['A1'].font = TITULO
-        hoja['A2'] = f'Periodo: {nombre_periodo}'
-        hoja['A3'] = f'Sucursal: {sede.nombre if sede else "Todas"}'
-        hoja['A4'] = f'Generado: {timezone.localtime():%d/%m/%Y %H:%M}'
-        for celda in ('A2', 'A3', 'A4'):
-            hoja[celda].font = TENUE
+        # Pares de columnas de ~46 de ancho: las cuatro tarjetas salen iguales.
+        e.preparar(hoja, [26, 16, 14, 28, 26, 16, 14, 28])
+        e.encabezado(
+            hoja,
+            f'Reporte de ventas y asistencia  ·  {self.gym.nombre}',
+            f'{nombre_periodo}   ·   {sede.nombre if sede else "Todas las sucursales"}',
+            f'Generado el {timezone.localtime():%d/%m/%Y %H:%M} por {self.request.user}',
+        )
 
-        fila = 6
-        hoja.cell(row=fila, column=1, value='Resumen').font = NEGRITA
-        fila += 1
+        metodos = dict(p.ingresos_por_metodo)
+        efectivo = metodos.get('Efectivo', 0)
+        al_banco = metodos.get('Tarjeta', 0) + metodos.get('Transferencia', 0)
+        salidas_caja = sum((s.monto for s in p.salidas if s.de_caja), 0)
+        salidas_banco = p.total_salidas - salidas_caja
+        fila = e.tarjetas(hoja, 6, [
+            ('caja', 'DEBE HABER EN CAJA', efectivo - salidas_caja,
+             f'Efectivo {e.miles(efectivo)}  −  salidas {e.miles(salidas_caja)}'),
+            ('banco', 'NETO EN BANCO', al_banco - salidas_banco,
+             f'Tarjeta y transf. {e.miles(al_banco)}  −  salidas {e.miles(salidas_banco)}'),
+            ('salidas', 'SALIDAS', p.total_salidas,
+             f'Caja {e.miles(salidas_caja)}  ·  banco {e.miles(salidas_banco)}'),
+            ('neutro', 'UTILIDAD', p.utilidad,
+             f'Ingresos {e.miles(p.total_ingresos)}  −  salidas {e.miles(p.total_salidas)}'),
+        ])
+        fila += 2
+
+        # Cifras a la izquierda; caja y banco a la derecha.
+        inicio = fila
+        fila = e.titulo(hoja, fila, 'Cifras del periodo')
         cifras = [
             ('Ingresos', p.total_ingresos, MONEDA),
             ('Salidas', p.total_salidas, MONEDA),
@@ -147,15 +168,28 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
             ('Membresias vendidas', p.membresias_vendidas, '0'),
             ('Cobros registrados', len(p.ingresos), '0'),
         ]
-        for nombre, valor, formato in cifras:
-            hoja.cell(row=fila, column=1, value=nombre)
-            celda = hoja.cell(row=fila, column=2, value=float(valor))
-            celda.number_format = formato
+        for n, (nombre, valor, formato) in enumerate(cifras):
+            e.renglon(hoja, fila, n, [nombre, float(valor)], formatos={1: formato})
             if nombre.startswith('Utilidad'):
-                celda.font = POSITIVO if valor >= 0 else NEGATIVO
-                hoja.cell(row=fila, column=1).font = NEGRITA
+                hoja.cell(fila, 3).font = POSITIVO if valor >= 0 else NEGATIVO
+                hoja.cell(fila, 2).font = NEGRITA
             fila += 1
-        fila += 1
+
+        derecha = inicio
+        e.seccion(hoja, derecha, 6, 'Caja', 'caja')
+        derecha = e.cuadre(hoja, derecha + 1, 6, [
+            ('Efectivo cobrado', efectivo),
+            ('Salidas de caja (efectivo)', -salidas_caja),
+            ('Debe haber en caja', efectivo - salidas_caja),
+        ]) + 1
+        e.seccion(hoja, derecha, 6, 'Banco', 'banco')
+        e.cuadre(hoja, derecha + 1, 6, [
+            ('Tarjeta', metodos.get('Tarjeta', 0)),
+            ('Transferencia', metodos.get('Transferencia', 0)),
+            ('Salidas del banco', -salidas_banco),
+            ('Neto en banco', al_banco - salidas_banco),
+        ])
+        fila = max(fila, derecha + 6) + 1
 
         fila = self._tabla_montos(
             hoja, fila, 'Ingresos por concepto', p.ingresos_por_tipo, p.total_ingresos
@@ -166,7 +200,7 @@ class ReporteExcelView(AdminRequiredMixin, GymRequiredMixin, View):
         self._tabla_montos(
             hoja, fila, 'Salidas por tipo de gasto', p.salidas_por_categoria, p.total_salidas
         )
-        self._anchos(hoja, [34, 16, 12])
+        e.imprimir_a_lo_ancho(hoja)
 
     def _por_dia(self, hoja, p):
         self._encabezado(hoja, 1, ['Fecha', 'Ingresos', 'Salidas', 'Utilidad', 'Entradas'])

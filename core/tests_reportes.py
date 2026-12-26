@@ -154,7 +154,8 @@ class ReporteExcelTest(BaseReporteTest):
         self.assertEqual(
             libro.sheetnames, ['Resumen', 'Por dia', 'Ingresos', 'Salidas', 'Asistencias']
         )
-        resumen = {f[0]: f[1] for f in libro['Resumen'].iter_rows(values_only=True) if f[0]}
+        # Etiqueta y valor van en las columnas B y C (la A es margen).
+        resumen = {f[1]: f[2] for f in libro['Resumen'].iter_rows(values_only=True) if f[1]}
         self.assertEqual(resumen['Ingresos'], 600)
         self.assertEqual(resumen['Salidas'], 150)
         self.assertEqual(resumen['Utilidad (ingresos - salidas)'], 450)
