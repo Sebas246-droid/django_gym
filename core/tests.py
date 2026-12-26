@@ -215,8 +215,6 @@ class FlujoCompletoTest(TestCase):
                 'cliente': cliente.pk,
                 'membresia': membresia.pk,
                 'inicio': '2026-01-01',
-                'precio': '600',
-                'descuento': '50',
                 'metodo_pago': 'efectivo',
                 'observaciones': '',
             },
@@ -224,7 +222,7 @@ class FlujoCompletoTest(TestCase):
         self.assertEqual(respuesta.status_code, 302)
         cm = ClienteMembresia.objects.get(cliente=cliente)
         self.assertEqual(str(cm.fin), '2026-01-31')
-        self.assertEqual(cm.total, 550)
+        self.assertEqual(cm.total, 600)  # al vender se cobra el precio de la membresia
         self.assertEqual(cm.usuario, self.admin)  # queda registrado quien cobro
 
     def test_checkin_registra_asistencia(self):

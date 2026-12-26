@@ -151,6 +151,13 @@ class MembresiaForm(GymModelForm):
         fields = ['nombre', 'precio', 'duracion_dias', 'descripcion', 'foto']
 
 
+def dinero(monto):
+    """$ como en el resto del sistema: 6 000, o 450,50 si trae centavos."""
+    entero = f'{int(monto):,}'.replace(',', ' ')
+    centavos = round((monto - int(monto)) * 100)
+    return f'{entero},{centavos:02d}' if centavos else entero
+
+
 class ClienteMembresiaForm(GymModelForm):
     """
     Venta de membresia: el cobro queda registrado aqui, sin tabla Pago.
@@ -189,18 +196,29 @@ class ClienteMembresiaForm(GymModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Los dos se pueden dejar en blanco, asi que se ven en blanco: un 0
-        # precargado se lee como un dato que ya esta puesto.
-        self._volver_opcional(
-            'precio',
-            'Precio (opcional)',
-            'Vacio toma el precio de la membresia.',
+        # Cada membresia dice cuanto cuesta: es lo que se cobra al vender.
+        self.fields['membresia'].label_from_instance = (
+            lambda m: f'{m.nombre} - ${dinero(m.precio)} ({m.duracion_dias} dias)'
         )
-        self._volver_opcional(
-            'descuento',
-            'Descuento (opcional)',
-            'Vacio es sin descuento.',
-        )
+        self.fields['membresia'].empty_label = 'Elige una membresia'
+        if self.instance.pk:
+            # Al corregir una venta si se puede ajustar lo cobrado. Los dos se
+            # pueden dejar en blanco, asi que se ven en blanco.
+            self._volver_opcional(
+                'precio',
+                'Precio (opcional)',
+                'Vacio toma el precio de la membresia.',
+            )
+            self._volver_opcional(
+                'descuento',
+                'Descuento (opcional)',
+                'Vacio es sin descuento.',
+            )
+        else:
+            # Al vender se cobra el precio de la membresia, sin capturarlo:
+            # dos campos menos y ningun precio tecleado a mano por error.
+            del self.fields['precio']
+            del self.fields['descuento']
         self._volver_opcional(
             'anticipo',
             'Paga ahora (opcional)',
@@ -227,6 +245,14 @@ class ClienteMembresiaForm(GymModelForm):
         campo.widget.attrs['placeholder'] = '0'
 
     @property
+    def precios(self):
+        """Precio y dias de cada membresia, para el recuadro de lo que se cobra."""
+        return {
+            str(m.pk): {'precio': dinero(m.precio), 'dias': m.duracion_dias}
+            for m in self.fields['membresia'].queryset
+        }
+
+    @property
     def sucursales(self):
         return Sucursal.objects.filter(gym=self.gym, activo=True).order_by('nombre')
 
@@ -249,11 +275,20 @@ class ClienteMembresiaForm(GymModelForm):
     def clean(self):
         datos = super().clean()
         membresia = datos.get('membresia')
-        if membresia and datos.get('precio') is None:
-            datos['precio'] = membresia.precio
-        # El modelo no admite nulo en estos dos: en blanco significa cero.
-        if datos.get('descuento') is None:
-            datos['descuento'] = 0
+        if 'precio' not in self.fields:
+            # Venta nueva: el precio es el de la membresia, sin descuento. Va
+            # directo a la venta (no en los datos) porque el campo no existe.
+            if membresia:
+                self.instance.precio = membresia.precio
+            self.instance.descuento = 0
+            datos.pop('precio', None)
+            datos.pop('descuento', None)
+        else:
+            if membresia and datos.get('precio') is None:
+                datos['precio'] = membresia.precio
+            # El modelo no admite nulo en estos dos: en blanco significa cero.
+            if datos.get('descuento') is None:
+                datos['descuento'] = 0
         self._revisar_anticipo(datos)
 
         valor = datos.get('cliente')
@@ -315,10 +350,15 @@ class ClienteMembresiaForm(GymModelForm):
         return datos
 
     def _revisar_anticipo(self, datos):
-        anticipo, precio = datos.get('anticipo'), datos.get('precio')
+        anticipo = datos.get('anticipo')
+        if 'precio' in self.fields:
+            precio, descuento = datos.get('precio'), datos.get('descuento') or 0
+        else:
+            precio = self.instance.precio if datos.get('membresia') else None
+            descuento = 0
         if anticipo is None or precio is None:
             return
-        total = precio - (datos.get('descuento') or 0)
+        total = precio - descuento
         if anticipo < 0:
             self.add_error('anticipo', 'No puede ser negativo.')
         elif anticipo > total:

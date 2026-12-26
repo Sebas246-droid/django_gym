@@ -66,6 +66,15 @@ el boton de al lado lo da de alta desde un modal, sin abandonar la venta.
             </div>
           </dialog>
         </div>
+      {% elif campo.name == 'membresia' and not form.instance.pk %}
+        {% include 'core/_campo.html' %}
+        {% comment %}Lo que se va a cobrar, al elegir la membresia.{% endcomment %}
+        <div class="costo-membresia" data-costo hidden>
+          <span>Costo de la membresia</span>
+          <strong data-costo-precio></strong>
+          <small class="texto-tenue" data-costo-dias></small>
+        </div>
+        {{ form.precios|json_script:"precios-membresia" }}
       {% else %}
         {% include 'core/_campo.html' %}
       {% endif %}
@@ -79,4 +88,22 @@ el boton de al lado lo da de alta desde un modal, sin abandonar la venta.
 </div>
 
 <script src="{% static 'js/campo-modal.js' %}" defer></script>
+<script>
+(function () {
+  var datos = document.getElementById('precios-membresia');
+  var select = document.getElementById('id_membresia');
+  var caja = document.querySelector('[data-costo]');
+  if (!datos || !select || !caja) { return; }
+  var precios = JSON.parse(datos.textContent);
+  function pintar() {
+    var p = precios[select.value];
+    caja.hidden = !p;
+    if (!p) { return; }
+    caja.querySelector('[data-costo-precio]').textContent = '$' + p.precio;
+    caja.querySelector('[data-costo-dias]').textContent = p.dias + ' dias';
+  }
+  select.addEventListener('change', pintar);
+  pintar();
+})();
+</script>
 {% endblock %}

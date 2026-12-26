@@ -82,7 +82,7 @@
     que pasarlos de largo para llegar al contenido.
     {% endcomment %}
     <nav class="nav">
-      {% include 'core/_menu_enlaces.html' with entradas=menu_diario %}
+      {% include 'core/_menu_enlaces.html' with entradas=menu_diario titulo='' %}
       {% include 'core/_menu_enlaces.html' with entradas=menu_ajustes titulo='Ajustes' %}
       {% include 'core/_menu_enlaces.html' with entradas=menu_plataforma titulo='Plataforma' %}
     </nav>

@@ -919,14 +919,24 @@ class PrecioYDescuentoOpcionalesTest(BaseGymTest):
             **extra,
         })
 
-    def test_salen_vacios_y_no_con_un_cero_puesto(self):
-        html = self.client.get(
-            reverse('clientes:clientemembresia_create')
-        ).content.decode()
-        for nombre in ('precio', 'descuento'):
-            campo = re.search(rf'<input[^>]*name="{nombre}"[^>]*>', html).group(0)
-            self.assertNotIn('value=', campo)
-            self.assertIn('placeholder="0"', campo)
+    def corregir(self, venta, **extra):
+        return self.client.post(
+            reverse('clientes:clientemembresia_update', args=[venta.pk]), {
+                'cliente': str(self.cliente.pk),
+                'membresia': self.membresia.pk,
+                'inicio': timezone.localdate().isoformat(),
+                'metodo_pago': 'efectivo',
+                **extra,
+            })
+
+    def test_al_vender_no_se_capturan_y_se_ve_el_costo(self):
+        respuesta = self.client.get(reverse('clientes:clientemembresia_create'))
+        html = respuesta.content.decode()
+        self.assertNotIn('name="precio"', html)
+        self.assertNotIn('name="descuento"', html)
+        self.assertContains(respuesta, 'Costo de la membresia')
+        # Cada membresia de la lista trae su precio.
+        self.assertContains(respuesta, f'${int(self.membresia.precio):,}'.replace(',', ' '))
 
     def test_sin_precio_toma_el_de_la_membresia(self):
         self.vender()
@@ -934,16 +944,30 @@ class PrecioYDescuentoOpcionalesTest(BaseGymTest):
         self.assertEqual(venta.precio, self.membresia.precio)
         self.assertEqual(venta.descuento, 0)
 
-    def test_un_precio_distinto_manda_sobre_el_del_catalogo(self):
-        self.vender(precio='450')
-        self.assertEqual(
-            ClienteMembresia.objects.get(cliente=self.cliente).precio, 450
-        )
+    def test_al_vender_un_precio_mandado_a_mano_no_cuenta(self):
+        self.vender(precio='1', descuento='50')
+        venta = ClienteMembresia.objects.get(cliente=self.cliente)
+        self.assertEqual(venta.precio, self.membresia.precio)
+        self.assertEqual(venta.descuento, 0)
 
-    def test_un_precio_de_cero_se_respeta(self):
+    def test_al_corregir_si_se_ajusta_el_precio(self):
+        self.vender()
+        venta = ClienteMembresia.objects.get(cliente=self.cliente)
+        html = self.client.get(
+            reverse('clientes:clientemembresia_update', args=[venta.pk])
+        ).content.decode()
+        self.assertIn('name="precio"', html)
+        self.corregir(venta, precio='450')
+        venta.refresh_from_db()
+        self.assertEqual(venta.precio, 450)
+
+    def test_al_corregir_un_precio_de_cero_se_respeta(self):
         """Una cortesia vale 0, y eso no es lo mismo que dejarlo en blanco."""
-        self.vender(precio='0')
-        self.assertEqual(ClienteMembresia.objects.get(cliente=self.cliente).precio, 0)
+        self.vender()
+        venta = ClienteMembresia.objects.get(cliente=self.cliente)
+        self.corregir(venta, precio='0')
+        venta.refresh_from_db()
+        self.assertEqual(venta.precio, 0)
 
 
 class CancelarQuitaElAccesoTest(BaseGymTest):
@@ -1566,8 +1590,11 @@ class PagoParcialTest(BaseGymTest):
         self.vender(anticipo='600')
         self.assertIsNone(self.venta().anticipo)
 
-    def test_el_anticipo_respeta_el_descuento(self):
-        self.vender(descuento='100', anticipo='500')
+    def test_al_vender_el_descuento_no_baja_el_total(self):
+        # El descuento ya no se captura al vender: pagar el precio completo
+        # liquida aunque llegue un descuento en la peticion.
+        self.vender(descuento='100', anticipo=str(self.membresia.precio))
+        self.assertEqual(self.venta().descuento, 0)
         self.assertFalse(self.venta().debe)
 
     def test_cancelada_no_cuenta_como_deuda(self):

@@ -2280,3 +2280,18 @@ table.tarjetas tbody tr[hidden] { display: none; }
   .corte-grupo-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 }
 @media (max-width: 620px) { .corte-total + .corte-grupo { border-top: 0; padding-top: 0; } }
+
+/* Venta de membresia: lo que se va a cobrar. */
+.costo-membresia {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: 440px;
+  margin: -4px 0 18px;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: rgba(var(--acento-rgb), .08);
+}
+.costo-membresia[hidden] { display: none; }
+.costo-membresia span { font-size: 13px; color: var(--tinta-2); }
+.costo-membresia strong { font-size: 20px; font-weight: 650; margin-left: auto; font-variant-numeric: tabular-nums; }
