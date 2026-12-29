@@ -70,14 +70,16 @@
     </table>
 
     {% comment %}
-    El ticket es historia: ya se cobro y ya movio inventario, no se edita.
-    Un borrador es el carrito de alguien en la caja, y se trabaja alla.
+    Un ticket cobrado lo corrige solo el administrador (producto, cantidad,
+    forma de pago) o lo cancela. Un borrador es el carrito de alguien en la
+    caja, y se trabaja alla.
     {% endcomment %}
     {% if venta.estado == 'confirmada' %}
       <p class="texto-tenue" style="margin-top:14px">
         Cobrada. El inventario de {{ venta.sucursal }} ya fue descontado.
       </p>
       {% if es_admin %}
+        <a href="{% url 'ventas:venta_corregir' venta.pk %}" class="btn btn-primario" style="margin-right:8px">Corregir ticket</a>
         {% comment %}
         Se pide confirmar: cancelar regresa el inventario y saca el dinero del
         corte, y un toque por error en la tablet no debe hacerlo.

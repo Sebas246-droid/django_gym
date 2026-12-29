@@ -114,6 +114,9 @@ class VentaListView(GymQuerysetMixin, ListView):
                 'importe': v.total,
                 'enlace': reverse('ventas:venta_detail', args=[v.pk]),
                 'enlace_texto': 'Ticket',
+                # Corregir un ticket mueve inventario: solo el administrador.
+                'corregir': reverse('ventas:venta_corregir', args=[v.pk]),
+                'solo_admin': True,
             })
 
         membresias = ClienteMembresia.cobradas_aparte(
@@ -252,4 +255,58 @@ class VentaCancelarView(AdminRequiredMixin, GymRequiredMixin, View):
             )
             ok, mensaje = venta.cancelar(request.user, request.POST.get('motivo', ''))
         (messages.success if ok else messages.error)(request, mensaje)
+        return redirect('ventas:venta_detail', pk=pk)
+
+
+class VentaCorregirView(AdminRequiredMixin, GymRequiredMixin, View):
+    """
+    Corregir un ticket cobrado: el producto, la cantidad o la forma de pago.
+    Solo el administrador, como cancelar: mueve inventario y el corte.
+    """
+
+    template_name = 'ventas/venta_corregir.html'
+
+    def _venta(self, pk, bloquear=False):
+        qs = Venta.objects.select_for_update() if bloquear else Venta.objects
+        return get_object_or_404(qs, pk=pk, gym=self.gym, estado=Venta.CONFIRMADA)
+
+    def _productos(self):
+        from inventario.models import Producto
+
+        return Producto.objects.filter(gym=self.gym, activo=True).order_by('nombre')
+
+    def get(self, request, pk):
+        from django.shortcuts import render
+
+        venta = self._venta(pk)
+        return render(request, self.template_name, {
+            'venta': venta,
+            'lineas': venta.detalles.select_related('producto').filter(producto__isnull=False),
+            'membresias': venta.detalles.select_related('membresia').filter(membresia__isnull=False),
+            'productos': self._productos(),
+            'metodos': Venta.METODOS_PAGO,
+            'menu': 'pos',
+        })
+
+    def post(self, request, pk):
+        productos = {str(p.pk): p for p in self._productos()}
+        with transaction.atomic():
+            venta = self._venta(pk, bloquear=True)
+            cambios = []
+            for detalle in venta.detalles.select_related('producto').filter(producto__isnull=False):
+                producto = productos.get(request.POST.get(f'producto_{detalle.pk}'), detalle.producto)
+                try:
+                    cantidad = int(request.POST.get(f'cantidad_{detalle.pk}', detalle.cantidad))
+                except ValueError:
+                    cantidad = 0
+                cambios.append((detalle, producto, cantidad))
+            metodo = request.POST.get('metodo_pago')
+            if metodo not in dict(Venta.METODOS_PAGO):
+                metodo = None
+            ok, mensaje = venta.corregir(cambios, metodo, request.user)
+            if not ok:
+                transaction.set_rollback(True)
+        (messages.success if ok else messages.error)(request, mensaje)
+        if not ok:
+            return redirect('ventas:venta_corregir', pk=pk)
         return redirect('ventas:venta_detail', pk=pk)

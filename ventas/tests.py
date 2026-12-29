@@ -787,3 +787,85 @@ class SalidasTest(PuntoDeVentaTest):
         self.assertContains(self.client.get(corte), reverse('ventas:salida_create'))
         respuesta = self.registrar(volver=corte)
         self.assertRedirects(respuesta, corte)
+
+
+class CorregirVentaTest(PuntoDeVentaTest):
+    """Se cobro el agua de litro y medio y era la de litro: se corrige sin cancelar."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from core.roles import ADMINISTRADOR
+
+        cls.admin = User.objects.create_user(
+            username='dueno', password='pass12345', gym=cls.gym, sucursal=cls.sucursal,
+        )
+        cls.admin.groups.add(Group.objects.get(name=ADMINISTRADOR))
+
+    def vender(self):
+        # Se crea aqui y no en setUpTestData: las pruebas heredadas de la caja
+        # cuentan los productos del catalogo.
+        self.otro = Producto.objects.create(
+            gym=self.gym, categoria=self.categoria, codigo='P2',
+            nombre='Agua 1lt', precio_compra=5, precio_venta=15,
+        )
+        InventarioSucursal.objects.create(producto=self.otro, sucursal=self.sucursal, stock=3)
+        self.agregar()
+        self.client.post(reverse('ventas:pos_cobrar'), {'metodo_pago': 'efectivo'})
+        self.venta = Venta.objects.get(estado=Venta.CONFIRMADA)
+        self.linea = self.venta.detalles.get()
+        self.url = reverse('ventas:venta_corregir', args=[self.venta.pk])
+
+    def stock(self, producto):
+        return InventarioSucursal.objects.get(producto=producto, sucursal=self.sucursal).stock
+
+    def test_recepcion_no_corrige(self):
+        self.vender()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_cambiar_producto_mueve_inventario_y_total(self):
+        self.vender()
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(self.url), 'Guardar correccion')
+        self.client.post(self.url, {
+            f'producto_{self.linea.pk}': self.otro.pk,
+            f'cantidad_{self.linea.pk}': '2',
+            'metodo_pago': 'transferencia',
+        })
+        self.venta.refresh_from_db()
+        self.linea.refresh_from_db()
+        self.assertEqual(self.linea.producto, self.otro)
+        self.assertEqual(self.linea.precio, 15)
+        self.assertEqual(self.venta.total, 30)
+        self.assertEqual(self.venta.metodo_pago, 'transferencia')
+        # La proteina regresa completa y del agua salen dos.
+        self.assertEqual(self.stock(self.producto), 10)
+        self.assertEqual(self.stock(self.otro), 1)
+        # El corte ya cuenta el ticket corregido.
+        corte = self.client.get(reverse('ventas:venta_list')).context
+        self.assertEqual(corte['total_dia'], 30)
+
+    def test_sin_stock_no_se_corrige(self):
+        self.vender()
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {
+            f'producto_{self.linea.pk}': self.otro.pk,
+            f'cantidad_{self.linea.pk}': '5',
+            'metodo_pago': 'efectivo',
+        })
+        self.linea.refresh_from_db()
+        self.assertEqual(self.linea.producto, self.producto)
+        self.assertEqual(self.stock(self.otro), 3)
+        self.assertEqual(self.stock(self.producto), 9)
+
+    def test_la_misma_cantidad_de_mas_si_alcanza(self):
+        self.vender()
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {
+            f'producto_{self.linea.pk}': self.producto.pk,
+            f'cantidad_{self.linea.pk}': '3',
+            'metodo_pago': 'efectivo',
+        })
+        self.venta.refresh_from_db()
+        self.assertEqual(self.venta.total, 1500)
+        self.assertEqual(self.stock(self.producto), 7)

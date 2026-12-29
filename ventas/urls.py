@@ -27,4 +27,5 @@ urlpatterns = [
     path('corte.xlsx', corte_excel.CorteExcelView.as_view(), name='corte_excel'),
     path('<int:pk>/', views.VentaDetailView.as_view(), name='venta_detail'),
     path('<int:pk>/cancelar/', views.VentaCancelarView.as_view(), name='venta_cancelar'),
+    path('<int:pk>/corregir/', views.VentaCorregirView.as_view(), name='venta_corregir'),
 ]

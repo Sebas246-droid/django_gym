@@ -2295,3 +2295,15 @@ table.tarjetas tbody tr[hidden] { display: none; }
 .costo-membresia[hidden] { display: none; }
 .costo-membresia span { font-size: 13px; color: var(--tinta-2); }
 .costo-membresia strong { font-size: 20px; font-weight: 650; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* Corregir ticket: producto y cantidad en una fila. */
+.linea-corregir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 12px;
+  max-width: 440px;
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--borde);
+}
+.linea-corregir select, .linea-corregir input { max-width: none; }

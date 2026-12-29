@@ -162,6 +162,73 @@ class Venta(GymModel):
         ])
         return True, f'Venta #{self.pk} cancelada. El inventario se regreso.'
 
+    def corregir(self, cambios, metodo_pago, usuario):
+        """
+        Arregla un ticket ya cobrado sin cancelarlo: otro producto (se cobro
+        el agua de litro y medio y era de litro), otra cantidad u otra forma
+        de pago. `cambios`: (detalle, producto, cantidad) por cada linea de
+        producto. Las membresias no se tocan aqui.
+
+        Lo que salio del inventario regresa y sale lo correcto, por el libro de
+        movimientos, asi las existencias cuadran. El ticket conserva su fecha:
+        el dinero sigue en el corte del dia en que se cobro.
+        """
+        if self.estado != self.CONFIRMADA:
+            return False, 'Solo se corrige una venta cobrada.'
+
+        # Lo que hace falta de mas de cada producto, ya contando lo que regresa.
+        falta = {}
+        for detalle, producto, cantidad in cambios:
+            if cantidad < 1:
+                return False, 'La cantidad tiene que ser al menos 1.'
+            falta[producto] = falta.get(producto, 0) + cantidad
+            falta[detalle.producto] = falta.get(detalle.producto, 0) - detalle.cantidad
+        sin_stock = [
+            p.nombre for p, n in falta.items() if n > 0 and p.stock_en(self.sucursal) < n
+        ]
+        if sin_stock:
+            return False, f'Sin stock suficiente en {self.sucursal}: {", ".join(sin_stock)}.'
+
+        nota = f'Correccion de la venta #{self.pk}'
+        hubo = False
+        for detalle, producto, cantidad in cambios:
+            if producto == detalle.producto and cantidad == detalle.cantidad:
+                continue
+            hubo = True
+            Movimiento.registrar(
+                producto=detalle.producto, sucursal=self.sucursal,
+                tipo=Movimiento.ENTRADA, motivo=Movimiento.DEVOLUCION,
+                cantidad=detalle.cantidad, precio=detalle.precio,
+                usuario=usuario, nota=nota, venta_detalle=detalle,
+            )
+            if producto != detalle.producto:
+                # Otro producto, su precio; la misma, se respeta lo cobrado.
+                detalle.producto = producto
+                detalle.precio = producto.precio_venta
+            detalle.cantidad = cantidad
+            detalle.save(update_fields=['producto', 'precio', 'cantidad', 'updated_at'])
+            Movimiento.registrar(
+                producto=producto, sucursal=self.sucursal,
+                tipo=Movimiento.SALIDA, motivo=Movimiento.VENTA,
+                cantidad=cantidad, precio=detalle.precio,
+                usuario=usuario, nota=nota, venta_detalle=detalle,
+            )
+
+        if metodo_pago and metodo_pago != self.metodo_pago:
+            hubo = True
+            self.metodo_pago = metodo_pago
+            self.save(update_fields=['metodo_pago', 'updated_at'])
+            # La membresia cobrada en el mismo ticket se pago igual.
+            from clientes.models import ClienteMembresia
+
+            ClienteMembresia.objects.filter(venta_detalle__venta=self).update(
+                metodo_pago=metodo_pago
+            )
+        if not hubo:
+            return True, 'No habia nada que cambiar.'
+        self.recalcular_total()
+        return True, f'Venta #{self.pk} corregida. Total: {self.total}.'
+
     def _asignar_membresia(self, detalle):
         """
         Le da al socio la membresia que acaba de pagar. Una linea con cantidad

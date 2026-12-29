@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Corregir venta #{{ venta.pk }} - GymPilot{% endblock %}
+{% block migas %}
+  / <a href="{% url 'ventas:venta_list' %}">Cobros del dia</a>
+  / <a href="{% url 'ventas:venta_detail' venta.pk %}">#{{ venta.pk }}</a> / <span>Corregir</span>
+{% endblock %}
+{% block encabezado %}Corregir venta #{{ venta.pk }}{% endblock %}
+
+{% block content %}
+<div class="o-hoja o-hoja-angosta">
+  <p class="texto-tenue mt0">
+    Cobrada el {{ venta.fecha|date:'d/m/Y H:i' }} en {{ venta.sucursal }}.
+    Al guardar, el inventario regresa lo que se desconto y descuenta lo
+    correcto, y el total se recalcula. El cobro se queda en su mismo dia.
+  </p>
+  <form method="post" class="o-form">
+    {% csrf_token %}
+    {% for d in lineas %}
+      <div class="linea-corregir">
+        <div>
+          <label for="producto_{{ d.pk }}">Producto</label>
+          <select name="producto_{{ d.pk }}" id="producto_{{ d.pk }}">
+            {% for p in productos %}
+              <option value="{{ p.pk }}" {% if p.pk == d.producto_id %}selected{% endif %}>
+                {{ p.nombre }} &middot; ${{ p.precio_venta|floatformat:"-2" }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="cantidad_{{ d.pk }}">Cantidad</label>
+          <input type="number" name="cantidad_{{ d.pk }}" id="cantidad_{{ d.pk }}"
+                 value="{{ d.cantidad }}" min="1" step="1" inputmode="numeric">
+        </div>
+      </div>
+    {% empty %}
+      <p class="texto-tenue">Este ticket no tiene productos, solo membresias.</p>
+    {% endfor %}
+
+    {% if membresias %}
+      <p class="texto-tenue">
+        Las membresias del ticket ({% for m in membresias %}{{ m.membresia.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %})
+        no se cambian aqui: se corrigen desde la ficha del socio.
+      </p>
+    {% endif %}
+
+    <label for="metodo_pago">Forma de pago</label>
+    <select name="metodo_pago" id="metodo_pago">
+      {% for valor, etiqueta in metodos %}
+        <option value="{{ valor }}" {% if valor == venta.metodo_pago %}selected{% endif %}>{{ etiqueta }}</option>
+      {% endfor %}
+    </select>
+
+    <div class="o-form-acciones">
+      <button type="submit" class="btn btn-primario">Guardar correccion</button>
+      <a href="{% url 'ventas:venta_detail' venta.pk %}" class="btn">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -179,7 +179,7 @@ y la busqueda corren en la pagina, sin recargar.
             <td class="texto-tenue t-meta">{{ c.metodo }}</td>
             <td class="num t-monto"><strong>{{ c.importe|floatformat:"2g" }}</strong></td>
             <td class="acciones t-acc">
-              {% if c.corregir %}
+              {% if c.corregir and es_admin or c.corregir and not c.solo_admin %}
                 <a href="{{ c.corregir }}?volver={{ request.get_full_path|urlencode }}"
                    class="btn-enlace">Corregir</a>
               {% endif %}
