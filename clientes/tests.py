@@ -511,14 +511,17 @@ class SegundoPasoEntrenamientoTest(BaseGymTest):
         )
         return self.client.get(reverse('clientes:checkin'))
 
-    def test_se_ofrece_a_quien_pasa(self):
+    def test_ya_no_se_pregunta_y_se_ve_siguiente_persona(self):
         cliente = self.crear_cliente()
         self.vender_membresia(cliente, timezone.localdate())
 
         respuesta = self._entrar(cliente)
 
-        self.assertIn(self.entrenamiento, respuesta.context['entrenamientos'])
-        self.assertEqual(respuesta.context['segundos'], 16)
+        # Ya no se pregunta que va a entrenar; el boton de siguiente se ve.
+        self.assertNotIn('entrenamientos', respuesta.context)
+        self.assertNotContains(respuesta, 'Que vas a entrenar')
+        self.assertContains(respuesta, 'principal-btn siguiente-persona')
+        self.assertEqual(respuesta.context['segundos'], 7)
 
     def test_no_se_ofrece_a_quien_tiene_la_membresia_vencida(self):
         cliente = self.crear_cliente()

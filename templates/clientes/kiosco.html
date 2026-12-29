@@ -158,23 +158,9 @@ buscador de "no recuerdo mi numero" si hace falta.
       <p class="nota">{{ resultado.mensaje }}</p>
       {% if resultado.detalle %}<p class="nota nota-tenue">{{ resultado.detalle }}</p>{% endif %}
 
-      {% if entrenamientos and resultado.asistencia_id %}
-        <div class="paso-dos">
-          <p class="pregunta">Que vas a entrenar hoy</p>
-          <p class="pista">Opcional. Si no eliges, tu entrada ya quedo registrada.</p>
-          <form method="post"
-                action="{% url 'clientes:asistencia_entrenamiento' resultado.asistencia_id %}"
-                class="opciones">
-            {% csrf_token %}
-            {% for e in entrenamientos %}
-              <button type="submit" name="entrenamiento" value="{{ e.pk }}">{{ e.nombre }}</button>
-            {% endfor %}
-          </form>
-        </div>
-      {% endif %}
-
       <div class="barra-tiempo"><i style="animation-duration:{{ segundos }}s"></i></div>
-      <button type="button" class="secundario" onclick="location.href='{% url 'clientes:checkin' %}'">
+      <button type="button" class="principal-btn siguiente-persona"
+              onclick="location.href='{% url 'clientes:checkin' %}'">
         Siguiente persona
       </button>
     </div>

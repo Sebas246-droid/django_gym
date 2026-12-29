@@ -433,48 +433,6 @@ a { text-decoration: none; color: inherit; }
 }
 .resultado .nota-tenue { font-size: 15.5px; color: rgba(255, 255, 255, .48); }
 
-/* --- Segundo paso: que vas a entrenar ------------------------------------ */
-
-.paso-dos {
-  margin-top: clamp(20px, 3.4vh, 32px);
-  padding-top: clamp(18px, 3vh, 28px);
-  border-top: 1px solid rgba(255, 255, 255, .12);
-}
-.paso-dos .pregunta {
-  font-size: 17px;
-  font-weight: 550;
-  color: rgba(255, 255, 255, .8);
-  margin: 0 0 4px;
-}
-.paso-dos .pista {
-  font-size: 14px;
-  color: rgba(255, 255, 255, .42);
-  margin: 0 0 20px;
-}
-.opciones {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-}
-.opciones button {
-  padding: clamp(13px, 2.2vh, 18px) 16px;
-  border-radius: clamp(13px, 2vh, 18px);
-  border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(255, 255, 255, .06);
-  color: #fff;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 500;
-  cursor: pointer;
-  width: 100%;
-  transition: background .12s ease, border-color .12s ease, transform .08s ease;
-}
-.opciones button:hover {
-  background: rgba(var(--acento-rgb), .18);
-  border-color: rgba(var(--acento-rgb), .5);
-}
-.opciones button:active { transform: scale(.98); }
-
 .barra-tiempo {
   height: 3px;
   border-radius: 3px;
@@ -489,6 +447,9 @@ a { text-decoration: none; color: inherit; }
   animation: agotar 7s linear forwards;
 }
 @keyframes agotar { from { width: 100%; } to { width: 0; } }
+
+/* El boton grande para que el siguiente no espere a que se acabe la barra. */
+.siguiente-persona { margin-top: clamp(18px, 3vh, 28px); }
 
 /* --- Busqueda ------------------------------------------------------------ */
 

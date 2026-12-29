@@ -656,19 +656,9 @@ class CheckinView(GymRequiredMixin, TemplateView):
             gym=self.gym, activo=True, cliente__activo=True
         ).exists()
 
-        # Segundo paso: solo se ofrece a quien acaba de pasar y aun no eligio.
-        resultado = ctx['resultado'] or {}
-        if (
-            resultado.get('asistencia_id')
-            and resultado.get('estado') in ('ok', 'aviso')
-            and not resultado.get('staff')
-            and not resultado.get('salida')
-        ):
-            ctx['entrenamientos'] = Entrenamiento.objects.filter(
-                gym=self.gym, activo=True
-            )
-        # Con segundo paso la pantalla espera mas antes de volver al teclado.
-        ctx['segundos'] = 16 if ctx.get('entrenamientos') else 7
+        # Ya no se pregunta que va a entrenar: el gym no lo usaba y empujaba
+        # el boton de siguiente persona fuera de la pantalla.
+        ctx['segundos'] = 7
 
         # Unica pantalla auxiliar: buscar el numero para quien no lo recuerda.
         ctx['buscando'] = 'buscar' in self.request.GET
