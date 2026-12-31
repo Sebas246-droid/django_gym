@@ -1660,7 +1660,64 @@ table.o-lista .inactiva td { opacity: .5; }
 .carrito-cobro { border-top: 1px solid var(--borde); padding-top: 16px; }
 .carrito-cobro label { font-size: 12.5px; margin-bottom: 5px; }
 .carrito-cobro select, .carrito-cobro input { max-width: none; margin-bottom: 12px; }
-.cobro-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Modal de cobro: forma de pago y, en efectivo, con cuanto pagan y el cambio. */
+.modal-cobro { width: min(440px, calc(100vw - 32px)); }
+.modal-cobro .cobro-a-pagar { margin: 10px 0 0; font-size: 12.5px; color: var(--tinta-3); }
+.modal-cobro .cobro-total {
+  margin: 0 0 18px;
+  font-size: 38px;
+  font-weight: 680;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cobro-metodos {
+  border: 0; padding: 0; margin: 0 0 18px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.cobro-metodos legend { font-size: 13px; font-weight: 550; margin-bottom: 6px; padding: 0; }
+.modal-cobro .cobro-metodos label { margin: 0; position: relative; }
+.cobro-metodos input { position: absolute; opacity: 0; pointer-events: none; }
+.cobro-metodos span {
+  display: flex; align-items: center; justify-content: center;
+  height: 48px; padding: 0 6px;
+  border: 1px solid var(--borde-fuerte); border-radius: var(--r-sm);
+  font-size: 14px; font-weight: 550; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.cobro-metodos input:checked + span {
+  background: rgba(var(--acento-rgb), .1);
+  border-color: var(--acento);
+  color: var(--acento);
+  box-shadow: 0 0 0 1px var(--acento) inset;
+}
+.cobro-metodos input:focus-visible + span { box-shadow: 0 0 0 3.5px rgba(var(--acento-rgb), .25); }
+.modal-cobro .cobro-efectivo input[type=text] {
+  margin: 0; max-width: none; height: 52px;
+  font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.cobro-billetes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.cobro-billetes button {
+  flex: 1 0 auto; min-width: 64px; height: 38px; padding: 0 10px;
+  border: 1px solid var(--borde-fuerte); border-radius: var(--r-sm);
+  background: var(--panel); color: var(--tinta);
+  font: inherit; font-size: 14px; font-weight: 550; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.cobro-billetes button:hover { border-color: var(--acento); color: var(--acento); }
+.cobro-cambio {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 12px 14px; border-radius: var(--r-sm);
+  background: var(--ok-fondo); border: 1px solid var(--ok-borde); color: var(--ok);
+  font-size: 14px; font-weight: 550;
+}
+.cobro-cambio strong { font-size: 26px; font-weight: 680; font-variant-numeric: tabular-nums; }
+.cobro-cambio.falta {
+  background: var(--alerta-fondo); border-color: var(--alerta-borde); color: var(--alerta);
+}
+.cobro-sin-cambio { margin: 0; font-size: 13.5px; color: var(--tinta-3); }
+.modal-cobro [hidden] { display: none; }
+.modal-cobro .btn[disabled] { opacity: .45; cursor: not-allowed; }
 
 .carrito-total {
   display: flex;

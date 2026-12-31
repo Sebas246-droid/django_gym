@@ -131,22 +131,10 @@
           {% endfor %}
         </select>
 
-        <div class="cobro-fila">
-          <div>
-            <label for="metodo_pago">Metodo de pago</label>
-            <select name="metodo_pago" id="metodo_pago">
-              <option value="efectivo">Efectivo</option>
-              <option value="tarjeta">Tarjeta</option>
-              <option value="transferencia">Transferencia</option>
-            </select>
-          </div>
-          <div>
-            <label for="descuento">Descuento</label>
-            {# sin localizar: input[type=number] no acepta coma decimal #}
-            <input type="number" name="descuento" id="descuento" min="0" step="0.01"
-                   value="{{ venta.descuento|unlocalize }}">
-          </div>
-        </div>
+        <label for="descuento">Descuento</label>
+        {# sin localizar: input[type=number] no acepta coma decimal #}
+        <input type="number" name="descuento" id="descuento" min="0" step="0.01"
+               value="{{ venta.descuento|unlocalize }}">
 
         <div class="carrito-total">
           <span>Subtotal</span><span>{{ venta.subtotal }}</span>
@@ -156,6 +144,44 @@
         </div>
 
         <button type="submit" class="btn btn-primario btn-cobrar">Cobrar</button>
+
+        {% comment %}
+        El cobro se confirma en este modal: forma de pago y, si es efectivo,
+        con cuanto pagan y el cambio. Sin JavaScript el dialogo no se abre y
+        el boton Cobrar manda la venta en efectivo, como antes.
+        {% endcomment %}
+        <dialog class="o-modal modal-cobro" data-modal-cobro
+                data-subtotal="{{ venta.subtotal|unlocalize }}">
+          <h2>Cobrar</h2>
+          <p class="cobro-a-pagar">Total a pagar</p>
+          <p class="cobro-total" data-total>{{ venta.total }}</p>
+
+          <fieldset class="cobro-metodos">
+            <legend>Forma de pago</legend>
+            <label><input type="radio" name="metodo_pago" value="efectivo" checked><span>Efectivo</span></label>
+            <label><input type="radio" name="metodo_pago" value="tarjeta"><span>Tarjeta</span></label>
+            <label><input type="radio" name="metodo_pago" value="transferencia"><span>Transferencia</span></label>
+          </fieldset>
+
+          <div class="cobro-efectivo" data-efectivo>
+            <label for="recibido">Con cuanto paga</label>
+            <input type="text" inputmode="decimal" name="recibido" id="recibido"
+                   autocomplete="off" placeholder="0">
+            <div class="cobro-billetes" data-billetes></div>
+            <div class="cobro-cambio" data-cambio-caja>
+              <span data-cambio-titulo>Cambio</span>
+              <strong data-cambio>$0</strong>
+            </div>
+          </div>
+          <p class="cobro-sin-cambio" data-sin-efectivo hidden>
+            Se cobra el total exacto, sin cambio.
+          </p>
+
+          <div class="o-modal-acciones">
+            <button type="button" class="btn" data-cerrar-cobro>Regresar</button>
+            <button type="submit" class="btn btn-primario" data-confirmar-cobro>Confirmar cobro</button>
+          </div>
+        </dialog>
       </form>
 
       <form method="post" action="{% url 'ventas:pos_cancelar' %}">
@@ -179,4 +205,5 @@
 
 {% block extra_js %}
 <script src="{% static 'js/buscar-vivo.js' %}" defer></script>
+<script src="{% static 'js/modal-cobro.js' %}" defer></script>
 {% endblock %}

@@ -219,6 +219,67 @@ class PuntoDeVentaTest(TestCase):
 
         self.assertEqual(Venta.objects.get().total, 500)
 
+    # --- Con cuanto pagan ---------------------------------------------------
+
+    def test_en_efectivo_guarda_con_cuanto_pago_y_el_cambio(self):
+        self.agregar()
+
+        self.client.post(
+            reverse('ventas:pos_cobrar'),
+            {'metodo_pago': 'efectivo', 'recibido': '1,000'},
+        )
+
+        venta = Venta.objects.get()
+        self.assertEqual(venta.estado, Venta.CONFIRMADA)
+        self.assertEqual(venta.recibido, 1000)
+        self.assertEqual(venta.cambio, 500)
+        ticket = self.client.get(reverse('ventas:venta_detail', args=[venta.pk]))
+        self.assertContains(ticket, 'Pago con')
+        self.assertContains(ticket, 'Cambio')
+
+    def test_si_el_efectivo_no_alcanza_no_se_cobra(self):
+        self.agregar()
+
+        self.client.post(
+            reverse('ventas:pos_cobrar'),
+            {'metodo_pago': 'efectivo', 'recibido': '200'},
+        )
+
+        self.assertEqual(self.carrito().estado, Venta.BORRADOR)
+        self.assertEqual(self.producto.stock_en(self.sucursal), 10)
+
+    def test_el_efectivo_se_compara_contra_el_total_con_descuento(self):
+        self.agregar()
+
+        self.client.post(
+            reverse('ventas:pos_cobrar'),
+            {'metodo_pago': 'efectivo', 'descuento': '100', 'recibido': '400'},
+        )
+
+        venta = Venta.objects.get()
+        self.assertEqual(venta.estado, Venta.CONFIRMADA)
+        self.assertEqual(venta.cambio, 0)
+
+    def test_con_tarjeta_no_hay_recibido_ni_cambio(self):
+        self.agregar()
+
+        self.client.post(
+            reverse('ventas:pos_cobrar'),
+            {'metodo_pago': 'tarjeta', 'recibido': '1000'},
+        )
+
+        venta = Venta.objects.get()
+        self.assertIsNone(venta.recibido)
+        self.assertIsNone(venta.cambio)
+
+    def test_el_pos_trae_el_modal_de_cobro(self):
+        self.agregar()
+
+        respuesta = self.client.get(reverse('ventas:pos'))
+
+        self.assertContains(respuesta, 'data-modal-cobro')
+        self.assertContains(respuesta, 'Con cuanto paga')
+
 
 class MembresiaComoLineaTest(PuntoDeVentaTest):
     """

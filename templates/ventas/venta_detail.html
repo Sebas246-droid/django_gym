@@ -37,6 +37,10 @@
         <tr><th>Subtotal</th><td>{{ venta.subtotal }}</td></tr>
         <tr><th>Descuento</th><td>{{ venta.descuento }}</td></tr>
         <tr><th>Total</th><td><strong style="font-size:19px">{{ venta.total }}</strong></td></tr>
+        {% if venta.recibido is not None %}
+          <tr><th>Pago con</th><td>{{ venta.recibido }}</td></tr>
+          <tr><th>Cambio</th><td><strong>{{ venta.cambio }}</strong></td></tr>
+        {% endif %}
       </tbody>
     </table>
   </div>

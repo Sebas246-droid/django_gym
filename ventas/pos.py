@@ -167,7 +167,10 @@ class CobrarView(CarritoMixin, View):
             messages.error(request, 'El carrito esta vacio.')
             return redirect('ventas:pos')
 
-        venta.metodo_pago = request.POST.get('metodo_pago', 'efectivo')
+        metodo = request.POST.get('metodo_pago', 'efectivo')
+        if metodo not in dict(Venta.METODOS_PAGO):
+            metodo = 'efectivo'
+        venta.metodo_pago = metodo
         venta.descuento = self._descuento(request.POST.get('descuento'))
         cliente_id = request.POST.get('cliente') or None
         venta.cliente = (
@@ -176,16 +179,44 @@ class CobrarView(CarritoMixin, View):
             else None
         )
         venta.save(update_fields=['metodo_pago', 'descuento', 'cliente', 'updated_at'])
+        venta.recalcular_total()
+
+        # Solo en efectivo se pregunta con cuanto pagan; con tarjeta o
+        # transferencia entra justo el total y no hay cambio.
+        venta.recibido = None
+        if metodo == 'efectivo':
+            venta.recibido = self._monto(request.POST.get('recibido'))
+            if venta.recibido is not None and venta.recibido < venta.total:
+                messages.error(
+                    request,
+                    f'Con {venta.recibido} no alcanza: el total es {venta.total}.',
+                )
+                return redirect('ventas:pos')
+        venta.save(update_fields=['recibido', 'updated_at'])
 
         with transaction.atomic():
             ok, mensaje = venta.confirmar()
 
         if ok:
-            messages.success(request, f'{mensaje} Total cobrado: {venta.total}.')
+            texto = f'{mensaje} Total cobrado: {venta.total}.'
+            if venta.recibido is not None:
+                texto += f' Pago con {venta.recibido}, cambio: {venta.cambio}.'
+            messages.success(request, texto)
             return redirect('ventas:venta_detail', pk=venta.pk)
 
         messages.error(request, mensaje)
         return redirect('ventas:pos')
+
+    @staticmethod
+    def _monto(valor):
+        valor = (valor or '').replace('$', '').replace(',', '').replace(' ', '')
+        if not valor:
+            return None
+        try:
+            monto = Decimal(valor)
+        except InvalidOperation:
+            return None
+        return monto.quantize(Decimal('0.01')) if monto >= 0 else None
 
     @staticmethod
     def _descuento(valor):

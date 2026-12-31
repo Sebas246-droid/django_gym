@@ -44,6 +44,11 @@ class Venta(GymModel):
     metodo_pago = models.CharField(
         max_length=15, choices=METODOS_PAGO, default='efectivo'
     )
+    # Con cuanto pago en efectivo; el cambio sale de aqui. Vacio si fue con
+    # tarjeta o transferencia, o si se cobro sin capturarlo.
+    recibido = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
     estado = models.CharField(max_length=10, choices=ESTADOS, default=BORRADOR)
     # Una venta mal cobrada no se borra: se cancela. Asi el ticket sigue ahi
     # con quien lo cancelo y por que, y el inventario cuadra con su libro.
@@ -71,6 +76,12 @@ class Venta(GymModel):
         Venta.objects.filter(pk=self.pk).update(subtotal=subtotal, total=total)
         self.subtotal, self.total = subtotal, total
         return total
+
+    @property
+    def cambio(self):
+        if self.recibido is None:
+            return None
+        return max(self.recibido - self.total, 0)
 
     @property
     def piezas(self):
